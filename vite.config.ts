@@ -2,10 +2,8 @@ import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { visualEdits } from "@emergentbase/visual-edits/vite";
 
 const hotReloadDisabled = process.env.DISABLE_HOT_RELOAD === "true";
-const visualEditsDisabled = process.env.DISABLE_VISUAL_EDITS === "true";
 
 if (!hotReloadDisabled) {
   process.env.CHOKIDAR_USEPOLLING = "true";
@@ -17,7 +15,6 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    ...(visualEditsDisabled ? [] : [visualEdits()]),
   ],
   resolve: {
     alias: {
