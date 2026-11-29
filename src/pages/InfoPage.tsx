@@ -11,6 +11,8 @@ import { buttonVariants } from "@/components/ui/button";
 type PolicyBlock = {
   heading: string;
   body: string[];
+  // Optional call-to-action link rendered beneath the block text.
+  cta?: { label: string; to: string };
 };
 
 // Define the complete content model for each informational page.
@@ -20,6 +22,21 @@ type PolicyContent = {
   intro: string;
   updated: string;
   blocks: PolicyBlock[];
+};
+
+// Printable resource shown on the /resources page.
+const TRACKER = {
+  title: "DigiCon Five-Minute Networking Tracker",
+  description:
+    "A one-page A4 infographic to use at the end of every event day. Work through the five-minute routine, then log up to three contacts: where you met, what they need, the single next action and a follow-up deadline.",
+  href: "/resources/DigiCon-Five-Minute-Networking-Tracker.pdf",
+  preview: "/resources/tracker-preview.png",
+  highlights: [
+    "Five-minute follow-up routine",
+    "Three contact-recording sections",
+    "Where you met, what they need, next action",
+    "Follow-up deadline for every contact",
+  ],
 };
 
 // Define the current publication date for the policy set.
@@ -136,6 +153,7 @@ const CONTENT: Record<string, PolicyContent> = {
         body: [
           "At the end of every event day, capture three things per person: where you met, what they need, and the single next action.",
         ],
+        cta: { label: "Read the full guide", to: "/blog/five-minute-follow-up-habit" },
       },
       {
         heading: "Relationship health signals",
@@ -630,9 +648,76 @@ export default function InfoPage() {
                   {paragraph}
                 </p>
               ))}
+
+              {/* Render an optional call-to-action link. */}
+              {block.cta && (
+                <Link
+                  to={block.cta.to}
+                  className="dense mt-3 inline-block text-sm font-medium text-sky hover:underline"
+                >
+                  {block.cta.label} →
+                </Link>
+              )}
             </section>
           ))}
         </div>
+
+        {/* Resources page: printable tracker download. */}
+        {pathname === "/resources" && (
+          <section
+            id="tracker"
+            className="glass mt-10 overflow-hidden rounded-2xl p-5 sm:p-7"
+            aria-labelledby="tracker-title"
+            data-testid="resource-tracker"
+          >
+            <div className="grid gap-6 sm:grid-cols-[minmax(0,13rem)_1fr] sm:items-center">
+              <a href={TRACKER.href} target="_blank" rel="noreferrer" aria-label={`Open ${TRACKER.title} (PDF)`}>
+                <img
+                  src={TRACKER.preview}
+                  alt="Preview of the DigiCon Five-Minute Networking Tracker, a one-page A4 printable"
+                  width={620}
+                  height={877}
+                  loading="lazy"
+                  className="mx-auto w-full max-w-[13rem] rounded-lg border border-border/60 shadow-lg"
+                />
+              </a>
+              <div>
+                <p className="dense text-xs font-semibold uppercase tracking-wider text-sky">Free printable · PDF · A4</p>
+                <h2 id="tracker-title" className="font-heading mt-1 text-xl font-bold text-foreground">
+                  {TRACKER.title}
+                </h2>
+                <p className="dense mt-3 text-sm leading-7 text-muted-foreground sm:text-base">{TRACKER.description}</p>
+                <ul className="dense mt-4 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                  {TRACKER.highlights.map((h) => (
+                    <li key={h}>{h}</li>
+                  ))}
+                </ul>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <a
+                    href={TRACKER.href}
+                    download="DigiCon-Five-Minute-Networking-Tracker.pdf"
+                    className={buttonVariants()}
+                    data-testid="tracker-download"
+                  >
+                    Download the PDF
+                  </a>
+                  <a
+                    href={TRACKER.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={buttonVariants({ variant: "outline" })}
+                    data-testid="tracker-open"
+                  >
+                    Open &amp; print
+                  </a>
+                </div>
+                <p className="dense mt-3 text-xs text-muted-foreground">
+                  Tip: print on A4 at 100% (&ldquo;Actual size&rdquo;) so the fields keep their writing space.
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Render useful actions beneath the policy. */}
         <div className="mt-10 flex flex-wrap gap-3">

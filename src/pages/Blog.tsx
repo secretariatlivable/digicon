@@ -17,7 +17,8 @@ import {
 } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { apiGet } from "@/lib/api";
+import { Markdown } from "@/components/blog/Markdown";
+import { getPublishedPost, listPublishedPosts } from "@/lib/blogApi";
 import type { BlogPost } from "@/types";
 
 const AUTHOR = {
@@ -42,17 +43,6 @@ function formatDate(value: string) {
 function getReadingTime(body: string) {
   const wordCount = body.trim().split(/\s+/).filter(Boolean).length;
   return `${Math.max(1, Math.ceil(wordCount / 220))} min read`;
-}
-
-function renderInlineLinks(value: string) {
-  return value.split(/(\[[^\]]+\]\([^)]+\))/g).map((part, index) => {
-    const match = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
-    if (!match) return part;
-    const [, label, href] = match;
-    if (href.startsWith("/")) return <Link key={index} to={href} className="font-semibold text-sky hover:underline">{label}</Link>;
-    if (/^https?:\/\//i.test(href)) return <a key={index} href={href} target="_blank" rel="noreferrer" className="font-semibold text-sky hover:underline">{label}</a>;
-    return label;
-  });
 }
 
 function splitArticleBody(body: string) {
@@ -114,13 +104,6 @@ function useArticleSeo(post?: BlogPost) {
     setPropertyTag("og:title", title);
     setPropertyTag("og:description", description);
     setPropertyTag("og:url", canonicalUrl);
-    if (post.cover_url) {
-      const imageUrl = post.cover_url.startsWith("http")
-        ? post.cover_url
-        : new URL(post.cover_url, window.location.origin).href;
-      setPropertyTag("og:image", imageUrl);
-    }
-    setMetaTag("twitter:card", "summary_large_image");
 
     let canonical = document.head.querySelector<HTMLLinkElement>(
       'link[rel="canonical"]',
@@ -158,9 +141,7 @@ function useArticleSeo(post?: BlogPost) {
         name: "DigiCon",
       },
       keywords: post.tags.join(", "),
-      image: post.cover_url
-        ? new URL(post.cover_url, window.location.origin).href
-        : undefined,
+      image: post.cover_url || undefined,
     });
 
     document.head.appendChild(schema);
@@ -223,7 +204,7 @@ function ShareArticle({ post }: { post: BlogPost }) {
 export function Blog() {
   const posts = useQuery({
     queryKey: ["posts"],
-    queryFn: () => apiGet<BlogPost[]>("/posts"),
+    queryFn: listPublishedPosts,
     retry: false,
   });
 
@@ -258,10 +239,9 @@ export function Blog() {
             <li key={post.id}>
               <Link
                 to={`/blog/${post.slug}`}
-                className="glass group block rounded-xl p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-cyan-950/10"
+                className="glass block rounded-xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
                 data-testid={`blog-post-${post.slug}`}
               >
-                {post.cover_url && <img src={post.cover_url} alt="" loading="lazy" className="mb-4 h-44 w-full rounded-lg object-cover transition-transform duration-500 group-hover:scale-[1.01]" />}
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary" className="dense">
                     {post.category}
@@ -303,7 +283,7 @@ export function BlogArticle() {
 
   const post = useQuery({
     queryKey: ["post", slug],
-    queryFn: () => apiGet<BlogPost>(`/posts/${slug}`),
+    queryFn: () => getPublishedPost(slug),
     retry: false,
   });
 
@@ -349,18 +329,7 @@ export function BlogArticle() {
               {post.data.title}
             </h1>
 
-            {post.data.cover_url && (
-              <div className="relative mt-7 overflow-hidden rounded-2xl">
-                <img src={post.data.cover_url} alt={post.data.title} className="max-h-[440px] w-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#06152d]/85 via-transparent to-transparent" />
-                <div className="absolute bottom-0 left-0 p-5 text-white sm:p-7">
-                  <p className="text-[10px] font-bold uppercase tracking-[.22em] text-cyan-200">DigiCon · More Than a Digital Business Card</p>
-                  <p className="mt-2 max-w-lg text-xl font-bold sm:text-2xl">Your connections. Your relationships. Your growth.</p>
-                </div>
-              </div>
-            )}
-
-            <p className="dense mt-5 text-lg text-muted-foreground">
+            <p className="dense mt-3 text-lg text-muted-foreground">
               {post.data.excerpt}
             </p>
 
@@ -378,30 +347,12 @@ export function BlogArticle() {
               </span>
             </div>
 
-            <div
-              className="dense mt-8 space-y-5 text-base leading-relaxed"
-              data-testid="article-body"
-            >
-              {article.content
-                .split(/\n{2,}/)
-                .map((paragraph) => paragraph.trim())
-                .filter(Boolean)
-                .map((paragraph, index) => {
-                  const clean = paragraph.replace(/\s+/g, " ").trim();
-                  const heading = clean.length < 105 && !/[.!?]$/.test(clean) && !clean.startsWith('"');
-                  const listItem = /^[●•*-]\s+/.test(clean);
-                  if (heading) return <h2 key={index} className="font-heading pt-4 text-xl font-bold tracking-tight text-foreground sm:text-2xl">{clean.replace(/^#+\s*/, "")}</h2>;
-                  if (listItem) return <p key={index} className="rounded-lg border-l-2 border-cyan-500 bg-cyan-500/5 px-4 py-2">{clean.replace(/^[●•*-]\s+/, "")}</p>;
-                  return <p key={index}>{renderInlineLinks(clean)}</p>;
-                })}
+            <div data-testid="article-body">
+              <Markdown
+                source={article.content}
+                className="dense mt-8 text-base leading-relaxed"
+              />
             </div>
-
-            {post.data.slug.startsWith("digicon-redefining-professional-networking") && (
-              <figure className="my-10 overflow-hidden rounded-2xl border border-border/70 bg-[#071a35] p-4 sm:p-6">
-                <img src="/digicon_dcard.svg" alt="DigiCon digital business card interface" loading="lazy" className="mx-auto max-h-[520px] w-full rounded-xl object-contain" />
-                <figcaption className="mt-3 text-center text-xs text-slate-400">DigiCon digital card — a shareable professional identity and the starting point for a connection.</figcaption>
-              </figure>
-            )}
 
             {post.data.tags.length > 0 && (
               <div className="mt-10 flex flex-wrap gap-2 border-t border-border/60 pt-6">
@@ -433,21 +384,16 @@ export function BlogArticle() {
               </section>
             )}
 
-            <section className="relative mt-12 overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#071a35] p-6 text-white shadow-xl shadow-cyan-950/15 sm:p-8">
-              <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-cyan-400/15 blur-3xl" />
-              <div className="relative">
-                <p className="text-[10px] font-bold uppercase tracking-[.24em] text-cyan-200">Make every connection count</p>
-                <h2 className="mt-2 text-2xl font-extrabold sm:text-3xl">Create Your DigiCon</h2>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Build your professional digital identity, share it in seconds and give every meaningful introduction a next step.</p>
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <Link to="/signup" className={buttonVariants({ size: "lg" })} data-testid="article-signup">Create Your DigiCon</Link>
-                  <Link to="/" className={buttonVariants({ size: "lg", variant: "outline" }) + " border-white/20 bg-white/5 text-white hover:bg-white/10 hover:text-white"}>Explore DigiCon</Link>
-                  {post.data.slug.includes("five-minute") && <Link to="/resources/five-minute-networking-tracker" className={buttonVariants({ size: "lg", variant: "outline" }) + " border-cyan-200/30 bg-cyan-300/10 text-cyan-100 hover:bg-cyan-300/20 hover:text-white"}>Download the A4 tracker</Link>}
-                </div>
-              </div>
-            </section>
-            <div className="mt-7 flex flex-wrap gap-3">
+            <div className="mt-10 flex flex-wrap gap-3 border-t border-border/60 pt-6">
               <ShareArticle post={post.data} />
+
+              <Link
+                to="/signup"
+                className={buttonVariants({ size: "sm" })}
+                data-testid="article-signup"
+              >
+                Build your DigiCon
+              </Link>
             </div>
           </div>
         )}
