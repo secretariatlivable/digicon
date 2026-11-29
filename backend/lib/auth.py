@@ -15,7 +15,12 @@ SECRET = os.environ.get("JWT_SECRET", "digicon-dev-secret")
 COOKIE = "digicon_session"
 ALGO = "HS256"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
-SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+SUPABASE_PUBLISHABLE_KEY = (
+    os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+    or os.environ.get("SUPABASE_ANON_KEY", "")
+)
+# Backward-compatible name for existing request headers.
+SUPABASE_ANON_KEY = SUPABASE_PUBLISHABLE_KEY
 
 FREE_LIMITS = {"cards": 1}
 PAID_FEATURES = {"analytics", "export", "wallet", "landing_pwa", "crm_pipeline", "multi_card"}
