@@ -12,6 +12,7 @@ import CookieConsent from "@/a11y/CookieConsent";
 // Import all public and authenticated DigiCon pages.
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
+import OAuthConsent from "@/pages/OAuthConsent";
 import Signup from "@/pages/Signup";
 import Onboarding from "@/pages/Onboarding";
 import Dashboard from "@/pages/DashboardPage";
@@ -65,6 +66,8 @@ export default function App() {
         {/* Render authentication routes. */}
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        {/* OAuth consent must remain public so signed-out users can authenticate and return. */}
+        <Route path="/oauth/consent" element={<OAuthConsent />} />
         {/* Render public commercial content. */}
         <Route path="/pricing" element={<Pricing />} />
         <Route path="/support" element={<SupportPage />} />

@@ -22,12 +22,24 @@ port = 54323
 
 [auth]
 enabled = true
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["https://digicon.cards", "http://localhost:5173"]
+site_url = "https://digicon.asilvainnovations.com"
+additional_redirect_urls = [
+  "http://localhost:5173",
+  "http://localhost:5173/**",
+  "https://digicon.asilvainnovations.com",
+  "https://digicon.asilvainnovations.com/**",
+  "https://digicon.cards",
+  "https://digicon.cards/**"
+]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
 enable_signup = true
+
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/oauth/consent"
+allow_dynamic_registration = false
 
 [auth.email]
 enable_signup = true

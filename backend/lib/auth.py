@@ -2,11 +2,13 @@ import hashlib
 import hmac
 import os
 import uuid
+from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import httpx
 import jwt
+from jwt import PyJWKClient
 from fastapi import Depends, HTTPException, Request, Response
 
 from lib.db import db
@@ -15,7 +17,21 @@ SECRET = os.environ.get("JWT_SECRET", "digicon-dev-secret")
 COOKIE = "digicon_session"
 ALGO = "HS256"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
-SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+SUPABASE_PUBLISHABLE_KEY = (
+    os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+    or os.environ.get("SUPABASE_ANON_KEY", "")
+)
+# Backward-compatible name for existing request headers.
+SUPABASE_ANON_KEY = SUPABASE_PUBLISHABLE_KEY
+SUPABASE_JWKS_URL = os.environ.get(
+    "SUPABASE_JWKS_URL",
+    f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json" if SUPABASE_URL else "",
+)
+SUPABASE_JWT_ISSUER = os.environ.get(
+    "SUPABASE_JWT_ISSUER",
+    f"{SUPABASE_URL}/auth/v1" if SUPABASE_URL else "",
+)
+SUPABASE_JWT_AUDIENCE = os.environ.get("SUPABASE_JWT_AUDIENCE", "authenticated")
 
 FREE_LIMITS = {"cards": 1}
 PAID_FEATURES = {"analytics", "export", "wallet", "landing_pwa", "crm_pipeline", "multi_card"}
@@ -48,6 +64,38 @@ def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(COOKIE, path="/")
 
 
+@lru_cache(maxsize=1)
+def _jwks_client() -> Optional[PyJWKClient]:
+    if not SUPABASE_JWKS_URL:
+        return None
+    return PyJWKClient(SUPABASE_JWKS_URL, cache_keys=True, cache_jwk_set=True, lifespan=300, timeout=10)
+
+
+def _verified_supabase_subject(access_token: str) -> Optional[str]:
+    """Verify asymmetric Supabase JWTs when JWKS is configured.
+
+    The Auth /user endpoint remains the compatibility fallback for projects
+    still using symmetric signing keys or while key configuration is pending.
+    """
+    client = _jwks_client()
+    if client is None:
+        return None
+    try:
+        signing_key = client.get_signing_key_from_jwt(access_token)
+        claims = jwt.decode(
+            access_token,
+            signing_key.key,
+            algorithms=["RS256", "ES256"],
+            audience=SUPABASE_JWT_AUDIENCE,
+            issuer=SUPABASE_JWT_ISSUER,
+            options={"require": ["exp", "iat", "iss", "aud", "sub"]},
+        )
+        subject = claims.get("sub")
+        return str(subject) if subject else None
+    except (jwt.PyJWTError, RuntimeError, ValueError):
+        return None
+
+
 async def _supabase_user(access_token: str) -> Optional[dict[str, Any]]:
     """Validate a Supabase access token using Supabase Auth itself.
 
@@ -56,6 +104,11 @@ async def _supabase_user(access_token: str) -> Optional[dict[str, Any]]:
     """
     if not SUPABASE_URL or not SUPABASE_ANON_KEY:
         return None
+
+    # Validate locally against the project's asymmetric signing keys when
+    # configured. The Auth endpoint below remains a safe fallback and also
+    # supplies the user metadata required by DigiCon's user mirror.
+    verified_subject = _verified_supabase_subject(access_token)
 
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
@@ -73,6 +126,8 @@ async def _supabase_user(access_token: str) -> Optional[dict[str, Any]]:
         return None
 
     user_id = data.get("id")
+    if verified_subject and user_id and str(user_id) != verified_subject:
+        return None
     email = (data.get("email") or "").strip().lower()
     if not user_id or not email:
         return None

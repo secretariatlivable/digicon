@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -36,6 +36,7 @@ function safeReturnTo(value: string | null): string {
 
 export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams();
   const { session, loading, signIn, signUp, sendPasswordReset } = useAuth();
   const [lang] = useLanguage();
@@ -64,7 +65,12 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
 
   useEffect(() => setMode(initialMode), [initialMode]);
 
-  const returnTo = safeReturnTo(params.get('returnTo'));
+  const returnTo = safeReturnTo(
+    params.get('redirect') ??
+      params.get('returnTo') ??
+      (location.state as { from?: string } | null)?.from ??
+      null,
+  );
 
   useEffect(() => {
     if (!loading && session) navigate(returnTo, { replace: true });
