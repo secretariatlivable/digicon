@@ -1,54 +1,218 @@
 /**
- * DigiCon Supabase Client
- * 
- * SECURITY: This file NO LONGER contains any hardcoded credentials.
- * All configuration is loaded from environment variables at runtime.
- * 
- * Required env vars (VITE_ prefix required for Vite client-side exposure):
- *   - VITE_SUPABASE_URL
- *   - VITE_SUPABASE_ANON_KEY
- * 
- * Never commit .env files to Git. See .env.example for the template.
+ * DigiCon Supabase client.
+ *
+ * SECURITY
+ * --------
+ * No credentials are hardcoded. Configuration is read from Vite environment
+ * variables, which must be prefixed with `VITE_` to be exposed to the browser
+ * bundle.
+ *
+ * The anon key is a public key. It is safe in the browser only because
+ * authorization is enforced server-side through PostgreSQL functions, RLS,
+ * ownership checks, and entitlement checks.
+ *
+ * NEVER expose a Supabase service-role key through VITE_ environment variables.
+ *
+ * Required:
+ *   VITE_SUPABASE_URL
+ *   VITE_SUPABASE_ANON_KEY
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 /* ------------------------------------------------------------------ */
-/*  Runtime environment validation                                      */
+/* Configuration                                                       */
 /* ------------------------------------------------------------------ */
 
-function getEnvVar(key: string): string {
-  const value = import.meta.env[key];
-  if (!value || value.trim() === '') {
-    throw new Error(
-      `[DigiCon Config] Missing required environment variable: ${key}\n` +
-      `Ensure you have copied .env.example to .env and filled in your Supabase credentials.\n` +
-      `For Vite, variables must be prefixed with VITE_ to be exposed to the client bundle.`
-    );
-  }
-  return value.trim();
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+const SUPABASE_ANON_KEY = (
+  import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''
+).trim();
+
+export const missingSupabaseConfig: string[] = [
+  SUPABASE_URL ? null : 'VITE_SUPABASE_URL',
+  SUPABASE_ANON_KEY ? null : 'VITE_SUPABASE_ANON_KEY',
+].filter((value): value is string => value !== null);
+
+export const isSupabaseConfigured =
+  missingSupabaseConfig.length === 0;
+
+if (!isSupabaseConfigured) {
+  console.error(
+    `[DigiCon] Missing environment variables: ${missingSupabaseConfig.join(
+      ', ',
+    )}. ` +
+      'Copy .env.example to .env and provide your Supabase project credentials.',
+  );
 }
 
-const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
-const supabaseAnonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
-
 /* ------------------------------------------------------------------ */
-/*  Client initialization                                               */
+/* Client                                                              */
 /* ------------------------------------------------------------------ */
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: true,
+export const supabase: SupabaseClient = createClient(
+  SUPABASE_URL || 'https://placeholder.supabase.co',
+  SUPABASE_ANON_KEY || 'public-anon-key-placeholder',
+  {
+    auth: {
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: true,
+      flowType: 'pkce',
+    },
+    global: {
+      headers: {
+        'x-application-name': 'digicon-web',
+      },
+    },
+    realtime: {
+      timeout: 20_000,
+    },
   },
-  realtime: {
-    timeout: 20000,
-  },
-});
+);
 
 /* ------------------------------------------------------------------ */
-/*  Database types                                                      */
+/* Domain types                                                        */
+/* ------------------------------------------------------------------ */
+
+export type PlanId =
+  | 'startup'
+  | 'starter'
+  | 'growth'
+  | 'enterprise';
+
+export type SubscriptionStatus =
+  | 'active'
+  | 'approval_pending'
+  | 'suspended'
+  | 'cancelled'
+  | 'expired';
+
+/**
+ * Server-authorized capabilities currently used by the frontend.
+ *
+ * Keep this list deliberately small and synchronized with the database
+ * capability registry.
+ */
+export type DigiConCapability =
+  | 'card.create'
+  | 'card.edit'
+  | 'wallet.export';
+
+export type CapabilityResultCode =
+  | 'allowed'
+  | 'authentication_required'
+  | 'paid_plan_required'
+  | 'capability_not_available'
+  | 'limit_reached_or_forbidden';
+
+export type ServerCapabilityResult = {
+  capability: DigiConCapability;
+  allowed: boolean;
+  plan: PlanId;
+  code: CapabilityResultCode;
+};
+
+/* ------------------------------------------------------------------ */
+/* Capability authority                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Performs a server-side capability preflight.
+ *
+ * IMPORTANT:
+ * This function is NOT the final authorization boundary.
+ *
+ * It exists so the UI can provide an immediate, understandable response
+ * before attempting a mutation or wallet operation.
+ *
+ * The trusted RPC / Edge Function MUST independently repeat:
+ *   - authentication checks
+ *   - capability checks
+ *   - ownership checks
+ *   - entitlement checks
+ *   - resource validation
+ *
+ * Never use a client-side boolean as proof of authorization.
+ */
+export async function checkServerCapability(
+  capability: DigiConCapability,
+  resourceId?: string,
+): Promise<ServerCapabilityResult | null> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    return {
+      capability,
+      allowed: false,
+      plan: 'startup',
+      code: 'authentication_required',
+    };
+  }
+
+  const { data, error } = await supabase.rpc(
+    'digicon_check_capability',
+    {
+      p_capability: capability,
+      p_resource_id: resourceId ?? null,
+    },
+  );
+
+  if (error) {
+    console.error(
+      '[DigiCon] Server capability check failed:',
+      error,
+    );
+
+    return null;
+  }
+
+  const result = (
+    Array.isArray(data) ? data[0] : data
+  ) as
+    | {
+        capability?: string;
+        allowed?: boolean;
+        plan?: string;
+        code?: string;
+      }
+    | null
+    | undefined;
+
+  if (!result) {
+    return null;
+  }
+
+  const plan: PlanId =
+    result.plan === 'starter' ||
+    result.plan === 'growth' ||
+    result.plan === 'enterprise'
+      ? result.plan
+      : 'startup';
+
+  const code: CapabilityResultCode =
+    result.code === 'allowed' ||
+    result.code === 'authentication_required' ||
+    result.code === 'paid_plan_required' ||
+    result.code === 'capability_not_available' ||
+    result.code === 'limit_reached_or_forbidden'
+      ? result.code
+      : result.allowed
+        ? 'allowed'
+        : 'capability_not_available';
+
+  return {
+    capability,
+    allowed: Boolean(result.allowed),
+    plan,
+    code,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Row types                                                           */
 /* ------------------------------------------------------------------ */
 
 export type Profile = {
@@ -76,20 +240,41 @@ export type BusinessCard = {
   address: string;
   bio: string;
   photo_url: string;
-  theme_color: string;
+  /** Legacy schema alias. `card_color` is authoritative. */
+  logo_url: string;
   card_color: string;
   accent_color: string;
   design_template: string;
   font_family: string;
   is_active: boolean;
   share_count: number;
+  edit_count: number;
   created_at: string;
   updated_at: string;
 };
 
+export type PublicBusinessCard = Pick<
+  BusinessCard,
+  | 'id'
+  | 'full_name'
+  | 'job_title'
+  | 'company'
+  | 'email'
+  | 'phone'
+  | 'website'
+  | 'address'
+  | 'bio'
+  | 'photo_url'
+  | 'card_color'
+  | 'accent_color'
+  | 'design_template'
+  | 'font_family'
+>;
+
 export type Contact = {
   id: string;
   user_id: string;
+  card_id: string | null;
   full_name: string;
   email: string;
   phone: string;
@@ -106,6 +291,7 @@ export type Contact = {
 };
 
 export type EcoStats = {
+  id: string;
   user_id: string;
   cards_shared: number;
   contacts_saved: number;
@@ -121,5 +307,18 @@ export type Badge = {
   description: string;
   icon: string;
   threshold: number;
+  category: string;
   created_at: string;
+};
+
+export type Subscription = {
+  id: string;
+  user_id: string;
+  provider: string;
+  provider_subscription_id: string;
+  plan: PlanId;
+  status: SubscriptionStatus;
+  current_period_end: string | null;
+  created_at: string;
+  updated_at: string;
 };

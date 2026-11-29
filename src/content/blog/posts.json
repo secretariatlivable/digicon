@@ -1,0 +1,38 @@
+[
+  {
+    "slug": "five-minute-follow-up-habit",
+    "file": "five-minute-follow-up-habit.md",
+    "title": "The Five-Minute Follow-Up Habit: A Simple Networking Practice That Turns Conversations into Meaningful Connections",
+    "excerpt": "At the end of every event day, spend five minutes capturing where you met, what they need, and the single next action. Here is how this small habit turns conversations into real connections.",
+    "category": "Networking Habits",
+    "tags": ["Five-minute follow-up habit", "Networking follow-up strategy", "Professional relationship management", "DigiCon", "Digital networking tips", "Business networking best practices", "How to follow up after networking events"],
+    "seo_title": "The Five-Minute Follow-Up Habit: Turn Networking Conversations into Connections",
+    "seo_description": "Learn the five-minute follow-up habit: record where you met, what they need and one next action after every event to turn conversations into real connections.",
+    "cover_url": "https://digicon.ph/DigiCon_Banner.png",
+    "created_at": "2026-11-27T11:00:00+08:00"
+  },
+  {
+    "slug": "creating-impactful-digital-connections",
+    "file": "creating-impactful-digital-connections.md",
+    "title": "Creating Impactful Digital Connections: Transforming Professional Networking into Meaningful Relationships",
+    "excerpt": "Discover how to create impactful digital connections using digital business cards, QR codes, NFC technology, relationship management, and smarter follow-ups with DigiCon.",
+    "category": "Digital Networking",
+    "tags": ["Creating Impactful Digital Connections", "Digital Networking", "Digital Business Cards", "Professional Networking", "Digital Identity", "Relationship Management", "QR Code Business Cards", "NFC Networking", "Business Connections", "Digital Transformation"],
+    "seo_title": "Creating Impactful Digital Connections: The Future of Smart Networking",
+    "seo_description": "Discover how to create impactful digital connections using digital business cards, QR codes, NFC technology, relationship management, and smarter follow-ups with DigiCon.",
+    "cover_url": "https://digicon.ph/DigiCon_Banner.png",
+    "created_at": "2026-11-27T10:00:00+08:00"
+  },
+  {
+    "slug": "about-digicon",
+    "file": "about-digicon.md",
+    "title": "DigiCon: Redefining Professional Networking Through Meaningful Digital Connections",
+    "excerpt": "Discover DigiCon, a digital relationship workspace that transforms professional networking through digital identity, smart connections, relationship memory, follow-ups, and network growth.",
+    "category": "About DigiCon",
+    "tags": ["DigiCon", "Digital Networking Platform", "Digital Business Card", "Digital Identity", "Professional Networking", "Relationship Management", "Digital Connections", "Business Networking Solutions", "Networking Technology"],
+    "seo_title": "About DigiCon: Redefining Digital Networking and Professional Relationships",
+    "seo_description": "Discover DigiCon, a digital relationship workspace that transforms professional networking through digital identity, smart connections, relationship memory, follow-ups, and network growth.",
+    "cover_url": "https://digicon.ph/DigiCon_Banner.png",
+    "created_at": "2026-11-27T09:00:00+08:00"
+  }
+]

@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Award, Leaf, TreePine, Factory, Sparkles, TrendingUp, Users, Network, RefreshCw, Star } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Award, Leaf, TreePine, Factory, Sparkles, Users, Network, RefreshCw, Star } from 'lucide-react';
 import { useAuth, useLanguage } from '@/lib/auth';
 import { translate, type TranslationKey } from '@/lib/i18n';
 import { supabase, type EcoStats, type Badge } from '@/lib/supabase';
-import { GlassCard, GlassButton, Spinner } from '@/components/ui/Glass';
-import { AppLayout } from '@/components/layout/AppLayout';
+import { GlassCard, Spinner } from '@/components/ui/GlassCard';
 
 const badgeIcons: Record<string, typeof Award> = {
   Award, Leaf, TreePine, Factory, Users, Network, RefreshCw, Star, Sparkles,
@@ -19,9 +18,7 @@ export function EcoPage() {
 
   const t = (k: TranslationKey) => translate(k, lang);
 
-  useEffect(() => { loadData(); }, [session?.user?.id]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!session?.user?.id) return;
     const [ecoRes, badgesRes, userBadgesRes] = await Promise.all([
       supabase.from('eco_stats').select('*').eq('user_id', session.user.id).maybeSingle(),
@@ -33,7 +30,11 @@ export function EcoPage() {
     const earnedIds = new Set((userBadgesRes.data || []).map((ub: { badge_id: string }) => ub.badge_id));
     setBadges(((badgesRes.data as Badge[]) || []).map(b => ({ ...b, earned: earnedIds.has(b.id) })));
     setLoading(false);
-  };
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const earnedCount = badges.filter(b => b.earned).length;
   const level = earnedCount >= 6 ? 'Advanced' : earnedCount >= 3 ? 'Intermediate' : 'Beginner';
@@ -41,11 +42,11 @@ export function EcoPage() {
   const progressToNext = level === 'Beginner' ? (earnedCount / 3) * 100 : level === 'Intermediate' ? (earnedCount / 6) * 100 : 100;
 
   if (loading) {
-    return <AppLayout><div className="flex items-center justify-center py-32"><Spinner className="w-8 h-8" /></div></AppLayout>;
+    return <div className="flex items-center justify-center py-32"><Spinner className="w-8 h-8" /></div>;
   }
 
   return (
-    <AppLayout>
+    <>
       <div className="mb-8 animate-fade-in-up">
         <h1 className="text-3xl font-bold text-white mb-1">{t('eco.title')}</h1>
         <p className="text-white/50">Track your environmental impact and earn badges</p>
@@ -95,8 +96,8 @@ export function EcoPage() {
           { icon: TreePine, label: t('dashboard.paperSaved'), value: `${(ecoStats?.paper_saved_sqm || 0).toFixed(1)}m²`, color: 'text-digicon-eco' },
           { icon: TreePine, label: t('dashboard.treesSaved'), value: (ecoStats?.trees_saved || 0).toFixed(2), color: 'text-digicon-eco' },
           { icon: Factory, label: t('dashboard.carbonReduced'), value: `${(ecoStats?.carbon_reduced_kg || 0).toFixed(2)}kg`, color: 'text-digicon-eco' },
-        ].map((stat, i) => (
-          <GlassCard key={i} variant="regular" hover className="p-5 text-center animate-fade-in-up">
+        ].map((stat) => (
+          <GlassCard key={stat.label} variant="regular" hover className="p-5 text-center animate-fade-in-up">
             <div className="w-12 h-12 rounded-glass-md glass-thin flex items-center justify-center mx-auto mb-3">
               <stat.icon className={`w-6 h-6 ${stat.color}`} />
             </div>
@@ -109,7 +110,7 @@ export function EcoPage() {
       {/* Badges grid */}
       <h2 className="text-xl font-semibold text-white mb-4">{t('eco.badges')}</h2>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {badges.map((badge, i) => {
+        {badges.map((badge) => {
           const Icon = badgeIcons[badge.icon] || Award;
           return (
             <GlassCard
@@ -141,14 +142,14 @@ export function EcoPage() {
             { fact: '500 business cards', detail: 'are printed per person on average each year' },
             { fact: '7 million trees', detail: 'are cut annually for business cards globally' },
             { fact: '1 digital card', detail: 'can replace 500+ paper cards over its lifetime' },
-          ].map((item, i) => (
-            <div key={i} className="glass-thin rounded-glass-md p-4">
+          ].map((item) => (
+            <div key={item.fact} className="glass-thin rounded-glass-md p-4">
               <p className="text-2xl font-bold text-digicon-eco mb-1">{item.fact}</p>
               <p className="text-sm text-white/50">{item.detail}</p>
             </div>
           ))}
         </div>
       </GlassCard>
-    </AppLayout>
+    </>
   );
 }

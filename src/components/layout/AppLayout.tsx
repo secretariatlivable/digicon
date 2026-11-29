@@ -1,21 +1,35 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, CreditCard, Users, BarChart3, Settings,
   Leaf, LogOut, Menu, X
 } from 'lucide-react';
-import { useAuth } from '@/lib/auth';
-import { useLanguage } from '@/lib/auth';
+import { useAuth, useLanguage } from '@/lib/auth';
 import { translate, type TranslationKey } from '@/lib/i18n';
-import { GlassButton } from '@/components/ui/Glass';
 import { DigiConLogo } from '@/components/brand/DigiConLogo';
 
 export function AppLayout({ children }: { children: ReactNode }) {
-  const { session, profile, signOut } = useAuth();
+  const { profile, signOut } = useAuth();
   const [lang] = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Close the drawer on navigation. Without this, tapping a link left the
+  // overlay covering the page the user had just navigated to.
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  // Prevent the page behind the drawer from scrolling while it is open.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [mobileOpen]);
 
   const t = (k: TranslationKey) => translate(k, lang);
 
@@ -33,7 +47,16 @@ export function AppLayout({ children }: { children: ReactNode }) {
     navigate('/');
   };
 
-  const SidebarContent = () => (
+  /*
+   * Defined as JSX, not a nested component.
+   *
+   * `SidebarContent` was previously declared inside the render body and used as
+   * a JSX element. React compares component identity by reference, so a
+   * freshly created function on every render is a *different* component type —
+   * the whole subtree unmounted and remounted on each parent render, discarding
+   * DOM state and focus.
+   */
+  const sidebar = (
     <>
       <Link to="/" className="flex items-center gap-3 px-4 py-5 mb-2">
         <DigiConLogo size="md" />
@@ -90,7 +113,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     <div className="min-h-screen relative">
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex fixed left-0 top-0 bottom-0 w-64 flex-col glass-sidebar z-40">
-        <SidebarContent />
+        {sidebar}
       </aside>
 
       {/* Mobile sidebar overlay */}
@@ -104,7 +127,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             >
               <X className="w-5 h-5" />
             </button>
-            <SidebarContent />
+            {sidebar}
           </aside>
         </div>
       )}
@@ -122,7 +145,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="w-10" />
         </header>
 
-        <main className="relative z-10 p-4 lg:p-8 max-w-7xl mx-auto">
+        {/* No z-index here: `relative z-10` opened a stacking context that
+            trapped every dialog below the z-40 sidebar. */}
+        <main className="relative p-4 lg:p-8 max-w-7xl mx-auto">
           {children}
         </main>
       </div>
@@ -130,48 +155,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
   );
 }
 
-export function LandingNav() {
-  const { session } = useAuth();
-  const [lang, setLang] = useLanguage();
-  const navigate = useNavigate();
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  return (
-    <header className="fixed top-0 left-0 right-0 z-50 glass-header">
-      <div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-3">
-          <DigiConLogo size="sm" />
-        </Link>
-
-        <nav className="hidden md:flex items-center gap-1">
-          <a href="#features" className="px-4 py-2 text-sm text-white/60 hover:text-white transition-colors">Features</a>
-          <a href="#pricing" className="px-4 py-2 text-sm text-white/60 hover:text-white transition-colors">Pricing</a>
-          <a href="#eco" className="px-4 py-2 text-sm text-white/60 hover:text-white transition-colors">Eco Impact</a>
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setLang(lang === 'en' ? 'fil' : 'en')}
-            className="px-3 py-1.5 rounded-glass-sm text-xs font-medium text-white/70 hover:text-white glass-thin transition-all"
-          >
-            {lang === 'en' ? 'FIL' : 'ENG'}
-          </button>
-          {session ? (
-            <GlassButton size="sm" onClick={() => navigate('/dashboard')}>
-              {translate('nav.dashboard', lang)}
-            </GlassButton>
-          ) : (
-            <>
-              <GlassButton variant="ghost" size="sm" onClick={() => navigate('/auth')} className="hidden sm:flex">
-                {translate('nav.login', lang)}
-              </GlassButton>
-              <GlassButton size="sm" onClick={() => navigate('/auth?mode=signup')}>
-                {translate('nav.getStarted', lang)}
-              </GlassButton>
-            </>
-          )}
-        </div>
-      </div>
-    </header>
-  );
-}
+/**
+ * The landing header now lives in its own module alongside the rest of the
+ * landing navigation (grouped dropdowns, mobile drawer, DigiCon vocabulary).
+ * Re-exported here so any existing import keeps working.
+ */
+export { LandingNav } from '@/components/layout/LandingNav';
