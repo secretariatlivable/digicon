@@ -15,7 +15,8 @@
  *
  * Required:
  *   VITE_SUPABASE_URL
- *   VITE_SUPABASE_ANON_KEY
+ *   VITE_SUPABASE_PUBLISHABLE_KEY (preferred)
+ *   VITE_SUPABASE_ANON_KEY (legacy fallback)
  */
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -25,13 +26,15 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 /* ------------------------------------------------------------------ */
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
-const SUPABASE_ANON_KEY = (
-  import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''
+const SUPABASE_PUBLISHABLE_KEY = (
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
+  import.meta.env.VITE_SUPABASE_ANON_KEY ??
+  ''
 ).trim();
 
 export const missingSupabaseConfig: string[] = [
   SUPABASE_URL ? null : 'VITE_SUPABASE_URL',
-  SUPABASE_ANON_KEY ? null : 'VITE_SUPABASE_ANON_KEY',
+  SUPABASE_PUBLISHABLE_KEY ? null : 'VITE_SUPABASE_PUBLISHABLE_KEY',
 ].filter((value): value is string => value !== null);
 
 export const isSupabaseConfigured =
@@ -52,7 +55,7 @@ if (!isSupabaseConfigured) {
 
 export const supabase: SupabaseClient = createClient(
   SUPABASE_URL || 'https://placeholder.supabase.co',
-  SUPABASE_ANON_KEY || 'public-anon-key-placeholder',
+  SUPABASE_PUBLISHABLE_KEY || 'public-publishable-key-placeholder',
   {
     auth: {
       autoRefreshToken: true,
