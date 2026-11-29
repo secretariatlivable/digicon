@@ -158,6 +158,7 @@ export interface Analytics {
 }
 
 export interface BlogPostInput {
+  slug?: string;
   title: string;
   excerpt: string;
   body: string;
