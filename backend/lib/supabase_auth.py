@@ -1,25 +1,10 @@
-import os
-from typing import Optional
+"""Compatibility dependency for Supabase-authenticated FastAPI routes.
 
-import jwt
-from fastapi import Depends, HTTPException, Request
+Token validation and legacy DigiCon session handling are centralized in
+backend/lib/auth.py. Supabase bearer tokens are validated against Supabase Auth,
+so this module no longer assumes a shared HS256 JWT secret.
+"""
 
-SUPABASE_JWT_SECRET = os.environ.get("SUPABASE_JWT_SECRET", "")
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
+from lib.auth import current_user as current_supabase_user
 
-def current_supabase_user(request: Request) -> dict:
-    auth = request.headers.get("Authorization", "")
-    if not auth.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing bearer token")
-    token = auth[7:]
-    try:
-        payload = jwt.decode(
-            token,
-            SUPABASE_JWT_SECRET,
-            algorithms=["HS256"],
-            audience="authenticated",
-            issuer=f"{SUPABASE_URL}/auth/v1" if SUPABASE_URL else None,
-        )
-        return payload
-    except Exception as exc:
-        raise HTTPException(status_code=401, detail="Invalid or expired token") from exc
+__all__ = ["current_supabase_user"]
