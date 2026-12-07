@@ -90,3 +90,27 @@ def test_dev_default_secret_warns(reload_settings, caplog):
     with caplog.at_level(logging.WARNING, logger="lib.settings"):
         mod.log_insecure_defaults()
     assert "JWT_SECRET" in caplog.text
+
+
+def test_frontend_origins_normalized_trailing_slash(reload_settings):
+    mod = reload_settings(FRONTEND_ORIGINS="https://a.example.com/, https://b.example.com")
+    assert mod.FRONTEND_ORIGINS == ["https://a.example.com", "https://b.example.com"]
+
+
+def test_frontend_origins_dev_default(reload_settings, monkeypatch):
+    monkeypatch.delenv("FRONTEND_ORIGINS", raising=False)
+    mod = reload_settings(APP_ENV="development", CORS_ORIGINS="*")
+    assert mod.FRONTEND_ORIGINS == ["http://localhost:3000"]
+
+
+def test_frontend_origins_required_in_production(reload_settings, monkeypatch):
+    monkeypatch.delenv("FRONTEND_ORIGINS", raising=False)
+    mod = reload_settings(
+        APP_ENV="production",
+        JWT_SECRET="a-real-secret",
+        CORS_ORIGINS="*",
+        SUPABASE_URL="https://x.supabase.co",
+        SUPABASE_ANON_KEY="anon",
+    )
+    with pytest.raises(RuntimeError, match="FRONTEND_ORIGINS"):
+        mod.validate_settings()

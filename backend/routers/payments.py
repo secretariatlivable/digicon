@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime, timezone
 
@@ -9,6 +10,8 @@ from pydantic import BaseModel, Field
 from lib import settings
 from lib.auth import current_user
 from lib.db import db
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
@@ -52,12 +55,12 @@ async def plans():
 
 
 @router.post("/checkout", response_model=CheckoutResponse)
-async def create_checkout(body: CheckoutRequest, request: Request, user: dict = Depends(current_user)):
+async def create_checkout(body: CheckoutRequest, user: dict = Depends(current_user)):
     plan = PLANS.get(body.plan_id)
     if not plan:
         raise HTTPException(status_code=400, detail="Unknown plan")
 
-    origin = body.origin_url.rstrip("/")
+    origin = body.origin_url.strip().rstrip("/")
     if origin not in settings.FRONTEND_ORIGINS:
         raise HTTPException(status_code=400, detail="Unsupported origin")
 
@@ -84,6 +87,7 @@ async def create_checkout(body: CheckoutRequest, request: Request, user: dict = 
             )
         )
     except stripe.StripeError:
+        logger.exception("Stripe checkout session creation failed")
         raise HTTPException(status_code=502, detail="Could not create checkout session")
     await db.payment_transactions.insert_one(
         {
@@ -152,8 +156,39 @@ async def stripe_webhook(request: Request):
 
     if event["type"] == "checkout.session.completed":
         obj = event["data"]["object"]
-        if obj.get("payment_status") == "paid" and obj.get("id"):
-            record = await db.payment_transactions.find_one({"session_id": obj["id"]})
+        session_id = obj["id"] if "id" in obj else None
+        paid = ("payment_status" in obj) and obj["payment_status"] == "paid"
+        if paid and session_id:
+            record = await db.payment_transactions.find_one({"session_id": session_id})
+            if not record:
+                record = await _record_from_metadata(session_id, obj)
             if record:
                 await _grant(record)
     return {"status": "ok"}
+
+
+async def _record_from_metadata(session_id: str, obj) -> dict | None:
+    """Orphan paid session (transaction row never written): rebuild it from session metadata."""
+    metadata = obj["metadata"] if "metadata" in obj and obj["metadata"] else {}
+    user_id = metadata["user_id"] if "user_id" in metadata else None
+    plan_id = metadata["plan_id"] if "plan_id" in metadata else None
+    if not user_id or plan_id not in PLANS:
+        logger.warning("Paid Stripe session %s has no usable metadata; ignoring", session_id)
+        return None
+    logger.warning("Paid Stripe session %s had no transaction row; restoring from metadata", session_id)
+    now = datetime.now(timezone.utc)
+    record = {
+        "session_id": session_id,
+        "user_id": user_id,
+        "plan_id": plan_id,
+        "amount": PLANS[plan_id]["amount"],
+        "currency": "usd",
+        "status": "initiated",
+        "payment_status": "pending",
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.payment_transactions.update_one(
+        {"session_id": session_id}, {"$setOnInsert": record}, upsert=True
+    )
+    return record

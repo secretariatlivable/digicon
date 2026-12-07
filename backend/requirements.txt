@@ -10,4 +10,4 @@ python-dotenv>=1.0.1
 python-multipart>=0.0.9
 tzdata>=2024.2
 qrcode[pil]>=8.0
-stripe>=11
+stripe>=11,<18

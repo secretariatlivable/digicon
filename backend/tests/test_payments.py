@@ -72,3 +72,54 @@ async def test_webhook_paid_grants_pro_once(client, auth_headers, db, monkeypatc
         assert r.status_code == 200
     assert (await db.users.find_one({"id": "u1"}))["plan"] == "pro"
     assert (await db.payment_transactions.find_one({"session_id": "cs_2"}))["payment_status"] == "paid"
+
+
+def _signed(payload: bytes, secret: str = "whsec_test") -> dict:
+    import hashlib
+    import hmac
+    import time
+
+    t = str(int(time.time()))
+    sig = hmac.new(secret.encode(), f"{t}.".encode() + payload, hashlib.sha256).hexdigest()
+    return {"Stripe-Signature": f"t={t},v1={sig}", "Content-Type": "application/json"}
+
+
+def _event(session_id: str, metadata: dict | None = None) -> bytes:
+    import json
+
+    obj = {"id": session_id, "object": "checkout.session", "payment_status": "paid"}
+    if metadata is not None:
+        obj["metadata"] = metadata
+    return json.dumps(
+        {"id": "evt_1", "object": "event", "type": "checkout.session.completed", "data": {"object": obj}}
+    ).encode()
+
+
+async def test_webhook_real_signature_grants_pro(client, auth_headers, db):
+    await auth_headers(USER)
+    await db.payment_transactions.insert_one(
+        {"session_id": "cs_3", "user_id": "u1", "plan_id": "pro_monthly",
+         "status": "initiated", "payment_status": "pending"}
+    )
+    payload = _event("cs_3")
+    r = await client.post("/api/webhook/stripe", content=payload, headers=_signed(payload))
+    assert r.status_code == 200
+    assert (await db.users.find_one({"id": "u1"}))["plan"] == "pro"
+
+
+async def test_webhook_orphan_session_restored_from_metadata(client, auth_headers, db):
+    await auth_headers(USER)
+    payload = _event("cs_4", {"user_id": "u1", "plan_id": "pro_yearly"})
+    r = await client.post("/api/webhook/stripe", content=payload, headers=_signed(payload))
+    assert r.status_code == 200
+    assert (await db.users.find_one({"id": "u1"}))["plan"] == "pro"
+    assert (await db.payment_transactions.find_one({"session_id": "cs_4"}))["payment_status"] == "paid"
+
+
+async def test_webhook_orphan_with_bad_plan_ignored(client, auth_headers, db):
+    await auth_headers(USER)
+    payload = _event("cs_5", {"user_id": "u1", "plan_id": "nope"})
+    r = await client.post("/api/webhook/stripe", content=payload, headers=_signed(payload))
+    assert r.status_code == 200
+    assert (await db.users.find_one({"id": "u1"}))["plan"] == "free"
+    assert await db.payment_transactions.find_one({"session_id": "cs_5"}) is None

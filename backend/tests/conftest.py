@@ -9,6 +9,7 @@ os.environ["JWT_SECRET"] = "test-secret-0123456789-abcdefghijklmnop"  # >= 32 by
 # to keep the suite independent of a developer's local .env.
 os.environ["APP_ENV"] = "development"
 os.environ["CORS_ORIGINS"] = "https://app.example.com"
+os.environ["FRONTEND_ORIGINS"] = "https://app.example.com"
 os.environ["STRIPE_API_KEY"] = "sk_test_x"
 os.environ["STRIPE_WEBHOOK_SECRET"] = "whsec_test"
 os.environ["SUPABASE_URL"] = ""

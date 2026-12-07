@@ -24,7 +24,19 @@ JWT_SECRET: str = os.environ.get("JWT_SECRET", "" if IS_PRODUCTION else DEV_JWT_
 
 _cors_raw = os.environ.get("CORS_ORIGINS", "" if IS_PRODUCTION else "*")
 CORS_ORIGINS: list[str] = [o.strip() for o in _cors_raw.split(",") if o.strip()]
-FRONTEND_ORIGINS: list[str] = CORS_ORIGINS
+
+
+def _origins(raw: str) -> list[str]:
+    return [o.strip().rstrip("/") for o in raw.split(",") if o.strip().rstrip("/")]
+
+
+_frontend_raw = os.environ.get("FRONTEND_ORIGINS")
+if _frontend_raw is not None and _frontend_raw.strip():
+    FRONTEND_ORIGINS: list[str] = _origins(_frontend_raw)
+else:
+    FRONTEND_ORIGINS = [o for o in _origins(_cors_raw) if o != "*"]
+    if not FRONTEND_ORIGINS and not IS_PRODUCTION:
+        FRONTEND_ORIGINS = ["http://localhost:3000"]
 
 SUPABASE_URL: str = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_ANON_KEY: str = os.environ.get("SUPABASE_ANON_KEY", "")
@@ -43,6 +55,10 @@ def validate_settings() -> None:
         problems.append("CORS_ORIGINS is required")
     elif "*" in CORS_ORIGINS:
         problems.append("CORS_ORIGINS must not contain '*'")
+    if not FRONTEND_ORIGINS:
+        problems.append("FRONTEND_ORIGINS is required")
+    elif "*" in FRONTEND_ORIGINS:
+        problems.append("FRONTEND_ORIGINS must not contain '*'")
     if not SUPABASE_URL:
         problems.append("SUPABASE_URL is required")
     if not SUPABASE_ANON_KEY:
