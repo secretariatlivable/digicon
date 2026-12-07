@@ -22,7 +22,7 @@ import {
   type Profile,
   type Subscription,
 } from "@/lib/supabase";
-import { apiGet } from "@/lib/api";
+import { apiGet, appUrl } from "@/lib/api";
 import { toAccountState, type AccountState, type MeResponse } from "@/lib/account";
 import type { Language } from "@/lib/i18n";
 import { queryClient } from "@/lib/queryClient";
@@ -69,6 +69,9 @@ export type AuthContextType = {
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 };
+
+/** Upper bound for GET /auth/me before the account is treated as unavailable. */
+const ME_TIMEOUT_MS = 10_000;
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -120,7 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      const me = await apiGet<MeResponse>("/auth/me");
+      // A hung API must not leave the app on the loading screen: a timeout counts as
+      // an account error, which shows the Retry / Sign out screen.
+      const me = await apiGet<MeResponse>("/auth/me", { timeoutMs: ME_TIMEOUT_MS });
       if (ticket !== requestId.current) return;
       setAccount(toAccountState(me));
       setAccountError(false);
@@ -156,7 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             full_name: fullName.trim(),
             company_name: companyName.trim(),
           },
-          emailRedirectTo: `${window.location.origin}/login`,
+          emailRedirectTo: appUrl("/login"),
         },
       });
 
@@ -172,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sendPasswordReset = useCallback(async (email: string) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/login?mode=reset`,
+      redirectTo: appUrl("/login?mode=reset"),
     });
     return { error: error?.message ?? null };
   }, []);

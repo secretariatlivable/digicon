@@ -9,12 +9,32 @@ export function apiUrl(path: string): string {
   return `${origin}/api${path}`;
 }
 
+/**
+ * Absolute URL for an in-app path, including the deploy base path (e.g. /digicon/ on
+ * GitHub Pages). Use it for links that leave the router: share URLs, Stripe return URLs,
+ * Supabase email redirects.
+ */
+export function appUrl(path: string): string {
+  const base = import.meta.env.BASE_URL || "/";
+  const joined = `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
+  return new URL(joined, window.location.origin).href;
+}
+
+/** FastAPI puts a human-readable reason in `detail` when it is a plain string. */
+function detailMessage(body: unknown): string | null {
+  if (body && typeof body === "object" && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+  }
+  return null;
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
 
   constructor(status: number, body: unknown) {
-    super(`request failed with ${status}`);
+    super(detailMessage(body) ?? `request failed with ${status}`);
     this.name = "ApiError";
     this.status = status;
     this.body = body;
@@ -23,7 +43,17 @@ export class ApiError extends Error {
 
 type JsonBody = unknown;
 
-async function request<T>(method: string, path: string, body?: JsonBody): Promise<T> {
+export type RequestOptions = {
+  /** Abort the request after this many milliseconds (rejects with a TimeoutError). */
+  timeoutMs?: number;
+};
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: JsonBody,
+  options: RequestOptions = {},
+): Promise<T> {
   const {
     data: { session },
   } = await supabase.auth.getSession();
@@ -36,6 +66,7 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined,
   });
 
   if (!res.ok) {
@@ -47,7 +78,8 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
   return (await res.json()) as T;
 }
 
-export const apiGet = <T>(path: string) => request<T>("GET", path);
+export const apiGet = <T>(path: string, options?: RequestOptions) =>
+  request<T>("GET", path, undefined, options);
 export const apiPost = <T>(path: string, body?: JsonBody) => request<T>("POST", path, body ?? null);
 export const apiPut = <T>(path: string, body?: JsonBody) => request<T>("PUT", path, body ?? null);
 export const apiPatch = <T>(path: string, body?: JsonBody) => request<T>("PATCH", path, body ?? null);

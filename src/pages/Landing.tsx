@@ -910,7 +910,7 @@ export default function Landing() {
           </h2>
 
           <p className="dense mx-auto mt-4 max-w-lg text-muted-foreground">
-            Start free with one card and the full relationship workspace.
+            Start free with two cards and the full Relationship Workspace.
             Upgrade when DigiCon becomes infrastructure for your professional
             identity.
           </p>

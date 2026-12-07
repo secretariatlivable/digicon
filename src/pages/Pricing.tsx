@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 // FastAPI account, which is also where the paid plans below are priced.
 import { useAuth } from "@/lib/auth";
 import { apiGet } from "@/lib/api";
-import { formatPlanPrice, type PlanOption } from "@/lib/pricing";
+import { formatPlanPrice, PAID_FEATURES, type PlanOption } from "@/lib/pricing";
 import { STARTUP_MAX_CARDS } from "@/lib/entitlements";
 import { cn } from "@/lib/utils";
 import type { DigiConPlanId } from "@/config/paypalPlans";
@@ -20,15 +20,6 @@ const FREE_FEATURES = [
   "QR code sharing",
   "Shareable card URL",
   "Contact capture",
-] as const;
-
-const PAID_FEATURES = [
-  "Everything in Free",
-  "More than 2 cards, with no cap",
-  "Analytics",
-  "Contact card export (vCard and QR)",
-  "Landing page and installable app",
-  "Relationship Workspace pipeline",
 ] as const;
 
 /**

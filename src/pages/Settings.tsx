@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Eye, LogOut, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { PremiumBadge, SectionHeading } from "@/components/kit";
@@ -9,14 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiGet, apiPatch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { meKey, useSession } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import type { Entitlement, User } from "@/types";
 
 export default function Settings() {
-  const { user, isPaid } = useAuth();
+  const { user, isPaid, refreshProfile } = useAuth();
   const { endSession } = useSession();
-  const qc = useQueryClient();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", title: "", company: "", phone: "", avatar_url: "", networking_goal: "" });
 
@@ -37,8 +36,9 @@ export default function Settings() {
 
   const save = useMutation({
     mutationFn: () => apiPatch<User>("/auth/profile", form),
-    onSuccess: (updated) => {
-      qc.setQueryData(meKey, updated);
+    onSuccess: async () => {
+      // AuthProvider owns the account state; reload it so every screen sees the new profile.
+      await refreshProfile();
       toast.success("Profile updated");
     },
     onError: () => toast.error("Couldn't save your profile."),

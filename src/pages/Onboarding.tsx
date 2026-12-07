@@ -23,6 +23,18 @@ const GOALS = [
 
 const GOAL_LABELS: Record<string, string> = Object.fromEntries(GOALS.map((g) => [g, g]));
 
+// Mirrors the API's OnboardingRequest.name bounds so the user gets a friendly message
+// instead of a 422.
+const NAME_MIN = 2;
+const NAME_MAX = 80;
+
+function nameProblem(raw: string): string | null {
+  const name = raw.trim();
+  if (name.length < NAME_MIN) return `Please enter your name (at least ${NAME_MIN} characters).`;
+  if (name.length > NAME_MAX) return `Please keep your name to ${NAME_MAX} characters or fewer.`;
+  return null;
+}
+
 export default function Onboarding() {
   const { user, refreshProfile } = useAuth();
   const navigate = useNavigate();
@@ -62,7 +74,8 @@ export default function Onboarding() {
 
   const finish = useMutation({
     mutationFn: async () => {
-      if (!form.name.trim()) throw new Error("Please enter your name.");
+      const nameError = nameProblem(form.name);
+      if (nameError) throw new Error(nameError);
       if (!user) throw new Error("You must be signed in to finish onboarding.");
 
       // The backend is the single source of truth: this one call updates the
@@ -122,7 +135,20 @@ export default function Onboarding() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="ob-name">Full name</Label>
-                    <Input id="ob-name" value={form.name} onChange={(e) => set("name", e.target.value)} data-testid="onboarding-name" />
+                    <Input
+                      id="ob-name"
+                      value={form.name}
+                      onChange={(e) => set("name", e.target.value)}
+                      minLength={NAME_MIN}
+                      maxLength={NAME_MAX}
+                      required
+                      aria-invalid={Boolean(form.name) && Boolean(nameProblem(form.name))}
+                      aria-describedby="ob-name-hint"
+                      data-testid="onboarding-name"
+                    />
+                    <p id="ob-name-hint" className="dense text-xs text-muted-foreground" data-testid="onboarding-name-hint">
+                      {(form.name && nameProblem(form.name)) || `Use ${NAME_MIN}–${NAME_MAX} characters, as you'd like it on your card.`}
+                    </p>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="ob-title">Professional role</Label>
@@ -184,7 +210,7 @@ export default function Onboarding() {
               <div className="mt-6 flex items-center justify-between gap-3">
                 <Button variant="ghost" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0} data-testid="onboarding-back">Back</Button>
                 {step < 2 ? (
-                  <Button onClick={() => setStep((s) => s + 1)} disabled={step === 0 && form.name.trim().length < 2} data-testid="onboarding-next">
+                  <Button onClick={() => setStep((s) => s + 1)} disabled={step === 0 && Boolean(nameProblem(form.name))} data-testid="onboarding-next">
                     Continue <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
                   </Button>
                 ) : (

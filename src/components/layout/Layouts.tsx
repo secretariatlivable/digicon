@@ -11,7 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { DigiConLogo } from "@/components/brand/DigiConLogo";
-import { ErrorState, LoadingState } from "@/components/kit";
+import { LoadingState } from "@/components/kit";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Sheet,
@@ -25,6 +25,7 @@ import { guardDecision } from "@/lib/account";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import AppShell from "@/components/layout/AppShell";
+import { AccountUnavailable } from "@/components/layout/AccountUnavailable";
 
 const PUBLIC_LINKS = [
   { to: "/pricing", label: "Pricing" },
@@ -204,7 +205,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 }
 
 export function Protected({ children, adminOnly = false, bare = false }: { children: ReactNode; adminOnly?: boolean; bare?: boolean }) {
-  const { user, session, isAdmin, loading, accountError, refreshProfile, signOut } = useAuth();
+  const { user, session, isAdmin, loading, accountError } = useAuth();
   const location = useLocation();
 
   const decision = guardDecision({
@@ -228,22 +229,7 @@ export function Protected({ children, adminOnly = false, bare = false }: { child
   }
 
   if (decision === "degraded") {
-    return (
-      <div className="min-h-screen px-4 pb-24 pt-24">
-        <div className="mx-auto max-w-md space-y-4">
-          <ErrorState
-            label="We couldn't load your account. Check your connection and try again."
-            testId="auth-degraded"
-          />
-          <div className="flex gap-3">
-            <Button onClick={() => void refreshProfile()}>Retry</Button>
-            <Button variant="outline" onClick={() => void signOut()}>
-              Sign out
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
+    return <AccountUnavailable />;
   }
 
   if (decision === "login") {

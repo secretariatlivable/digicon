@@ -15,6 +15,7 @@ import { useA11y } from '@/lib/a11y';
 import { usePrefersReducedMotion } from '@/lib/motion';
 import { translate, type TranslationKey } from '@/lib/i18n';
 import { DigiConLogo } from '@/components/brand/DigiConLogo';
+import { AccountUnavailable } from '@/components/layout/AccountUnavailable';
 import {
   GlassButton,
   GlassCard,
@@ -37,7 +38,7 @@ function safeReturnTo(value: string | null): string {
 export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { user, loading, signIn, signUp, sendPasswordReset } = useAuth();
+  const { user, session, accountError, loading, signIn, signUp, sendPasswordReset } = useAuth();
   const [lang] = useLanguage();
   const { settings } = useA11y();
   const reducedMotion = usePrefersReducedMotion();
@@ -160,6 +161,12 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
         <span className="sr-only">{t('common.loading')}</span>
       </main>
     );
+  }
+
+  // Signed in with Supabase but the DigiCon account could not be loaded: without this the
+  // form would stay on screen with no feedback and no way forward.
+  if (session && accountError) {
+    return <AccountUnavailable />;
   }
 
   const heading =

@@ -5,21 +5,14 @@ import { CheckCircle2, CreditCard, Loader2, ShieldCheck, XCircle } from "lucide-
 import { toast } from "sonner";
 import { ErrorState, PremiumBadge, SectionHeading } from "@/components/kit";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { apiGet, apiPost } from "@/lib/api";
+import { ApiError, apiGet, apiPost, appUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { meKey } from "@/lib/session";
-import { queryClient } from "@/lib/queryClient";
+import { formatPlanPrice, PAID_FEATURES } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
-import type { CheckoutResponse, PaymentStatus, PlanOption, User } from "@/types";
+import type { CheckoutResponse, PaymentStatus, PlanOption } from "@/types";
 
-const FEATURES = [
-  "Unlimited DigiCon cards",
-  "CRM pipeline view",
-  "Networking analytics & badges",
-  "Card image and vCard export",
-  "Apple & Google Wallet identity",
-  "Personal landing PWA templates",
-];
+/** Shown only for local development or when the deployment is wired to Stripe test keys. */
+const STRIPE_TEST_MODE = import.meta.env.DEV || import.meta.env.VITE_STRIPE_TEST_MODE === "true";
 
 export function Checkout() {
   const [params] = useSearchParams();
@@ -29,12 +22,33 @@ export function Checkout() {
 
   const start = useMutation({
     mutationFn: () =>
-      apiPost<CheckoutResponse>("/payments/checkout", { plan_id: planId, origin_url: window.location.origin }),
+      // Includes the deploy base path (e.g. /digicon/) so Stripe returns to the right place.
+      apiPost<CheckoutResponse>("/payments/checkout", { plan_id: planId, origin_url: appUrl("") }),
     onSuccess: (res) => {
       window.location.href = res.checkout_url;
     },
-    onError: () => toast.error("We couldn't start checkout. Please try again."),
+    onError: (err) =>
+      toast.error(
+        err instanceof ApiError && err.status < 500
+          ? `We couldn't start checkout: ${err.message}`
+          : "We couldn't start checkout. Please try again.",
+      ),
   });
+
+  if (plans.isError || (plans.isSuccess && !plan)) {
+    return (
+      <div className="mx-auto max-w-xl space-y-5">
+        <SectionHeading eyebrow="Checkout" title="Upgrade to DigiCon Pro" testId="checkout-heading" />
+        <ErrorState
+          label={plans.isError ? "We couldn't load plan prices. Please try again shortly." : "That plan isn't available."}
+          testId="checkout-plan-error"
+        />
+        <Link to="/pricing" className="dense block text-center text-sm text-muted-foreground hover:text-foreground" data-testid="checkout-back">
+          Compare plans again
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-xl space-y-5">
@@ -51,11 +65,11 @@ export function Checkout() {
             </p>
           </div>
           <p className="metric text-2xl" data-testid="checkout-plan-price">
-            ${plan?.amount ?? 19}
+            {plan ? formatPlanPrice(plan) : <Loader2 className="h-5 w-5 animate-spin" aria-label="Loading price" />}
           </p>
         </div>
         <ul className="dense mt-5 space-y-2 text-sm">
-          {FEATURES.map((f) => (
+          {PAID_FEATURES.map((f) => (
             <li key={f} className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-accent" aria-hidden />
               {f}
@@ -65,7 +79,7 @@ export function Checkout() {
         <Button
           className="mt-6 w-full bg-gold text-[#1a1200] hover:bg-gold-metal"
           onClick={() => start.mutate()}
-          disabled={start.isPending || plans.isLoading}
+          disabled={start.isPending || !plan}
           data-testid="checkout-pay-button"
         >
           <CreditCard className="mr-2 h-4 w-4" aria-hidden />
@@ -73,8 +87,9 @@ export function Checkout() {
         </Button>
         <p className="dense mt-3 flex items-center gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-          Payment is processed by Stripe in test mode. Your plan unlocks only after the backend
-          verifies the payment. Test card: 4242 4242 4242 4242.
+          Payment is processed securely by Stripe. Your plan unlocks only after the backend
+          verifies the payment.
+          {STRIPE_TEST_MODE && " Test mode: use card 4242 4242 4242 4242."}
         </p>
       </section>
       <Link to="/pricing" className="dense block text-center text-sm text-muted-foreground hover:text-foreground" data-testid="checkout-back">
@@ -88,6 +103,7 @@ export function PaymentSuccess() {
   const [params] = useSearchParams();
   const sessionId = params.get("session_id") ?? "";
   const navigate = useNavigate();
+  const { refreshProfile } = useAuth();
   const [attempts, setAttempts] = useState(0);
   const [state, setState] = useState<"pending" | "paid" | "timeout">("pending");
 
@@ -98,15 +114,14 @@ export function PaymentSuccess() {
     retry: false,
   });
 
-  // Polls only while state === "pending"; `status.data` + `attempts` are the only inputs that
-  // should retrigger it. `navigate`/`sessionId` are stable for the life of this screen.
+  // Polls only while state === "pending"; `status.data` + `attempts` drive it. `refreshProfile`
+  // is stable for a given signed-in user.
   useEffect(() => {
     if (!status.data) return;
     if (status.data.payment_status === "paid") {
       setState("paid");
-      apiGet<User>("/auth/me")
-        .then((user) => queryClient.setQueryData(meKey, user))
-        .catch(() => undefined);
+      // AuthProvider owns the account; reload it so isPaid flips without a page refresh.
+      void refreshProfile();
       return;
     }
     if (attempts >= 8) {
@@ -115,7 +130,7 @@ export function PaymentSuccess() {
     }
     const t = setTimeout(() => setAttempts((a) => a + 1), 2000);
     return () => clearTimeout(t);
-  }, [status.data, attempts]);
+  }, [status.data, attempts, refreshProfile]);
 
   if (!sessionId) return <ErrorState label="Missing checkout session." testId="payment-success-missing" />;
 
@@ -141,7 +156,7 @@ export function PaymentSuccess() {
               You're on DigiCon Pro
             </h1>
             <p className="dense mt-2 text-sm text-muted-foreground">
-              Analytics, CRM pipeline, wallet export and unlimited cards are now unlocked.
+              Analytics, the Relationship Workspace pipeline, contact card export and unlimited cards are now unlocked.
             </p>
             <Button className="mt-5 w-full" onClick={() => navigate("/analytics")} data-testid="payment-success-cta">
               Open my analytics
@@ -211,7 +226,7 @@ export function Billing() {
                 data-testid={`billing-plan-${p.id}`}
               >
                 <span className="dense text-sm">{p.label}</span>
-                <span className="metric text-sm text-sky">${p.amount}</span>
+                <span className="metric text-sm text-sky">{formatPlanPrice(p)}</span>
               </Link>
             ))}
           </div>

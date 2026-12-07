@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { STARTUP_MAX_CARDS } from "@/lib/entitlements";
 import type { CardInput, DigitalCard } from "@/types";
 
 export const EMPTY_CARD: CardInput = {
@@ -94,7 +95,7 @@ export function useCardBuilder() {
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 402) {
-        toast.error("Free plan includes 1 card — upgrade to add more.");
+        toast.error(`Free plan includes ${STARTUP_MAX_CARDS} cards — upgrade to add more.`);
         navigate("/pricing");
         return;
       }

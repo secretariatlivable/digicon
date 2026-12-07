@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import CardCanvas from "@/components/card/CardCanvas";
 import { EmptyState, ErrorState, LoadingState, PremiumBadge, SectionHeading } from "@/components/kit";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { apiGet, apiUrl } from "@/lib/api";
+import { apiGet, apiUrl, appUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import type { DigitalCard } from "@/types";
@@ -22,7 +22,7 @@ export default function Share() {
     return list.find((c) => c.id === selected) ?? list[0];
   }, [cards.data, selected]);
 
-  const publicUrl = card ? `${window.location.origin}/c/${card.slug}` : "";
+  const publicUrl = card ? appUrl(`/c/${card.slug}`) : "";
 
   const copy = async () => {
     try {
@@ -90,8 +90,8 @@ export default function Share() {
                   <Copy className="mr-2 h-4 w-4" aria-hidden />
                   Copy link
                 </Button>
-                <a
-                  href={`/c/${card.slug}`}
+                <Link
+                  to={`/c/${card.slug}`}
                   target="_blank"
                   rel="noreferrer"
                   className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -99,7 +99,7 @@ export default function Share() {
                 >
                   <Link2 className="mr-2 h-4 w-4" aria-hidden />
                   Open card
-                </a>
+                </Link>
               </div>
             </div>
 
