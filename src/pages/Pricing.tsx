@@ -26,8 +26,7 @@ const PAID_FEATURES = [
   "Everything in Free",
   "More than 2 cards, with no cap",
   "Analytics",
-  "Data export",
-  "Wallet pass export",
+  "Contact card export (vCard and QR)",
   "Landing page and installable app",
   "Relationship Workspace pipeline",
 ] as const;
