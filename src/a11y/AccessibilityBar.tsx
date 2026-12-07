@@ -12,6 +12,7 @@ import {
   Palette,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { readStorage, removeStorage, writeStorage } from "@/lib/storage";
 
 const ACCESSIBILITY_STORAGE_KEY = "digicon-accessibility-preferences";
 
@@ -39,9 +40,7 @@ export default function AccessibilityBar() {
     useState<AccessibilityPreferences>(DEFAULT_PREFERENCES);
 
   useEffect(() => {
-    const storedPreferences = window.localStorage.getItem(
-      ACCESSIBILITY_STORAGE_KEY,
-    );
+    const storedPreferences = readStorage(ACCESSIBILITY_STORAGE_KEY);
     if (!storedPreferences) return;
     try {
       const parsedPreferences = JSON.parse(
@@ -52,7 +51,7 @@ export default function AccessibilityBar() {
         ...parsedPreferences,
       });
     } catch {
-      window.localStorage.removeItem(ACCESSIBILITY_STORAGE_KEY);
+      removeStorage(ACCESSIBILITY_STORAGE_KEY);
     }
   }, []);
 
@@ -69,10 +68,7 @@ export default function AccessibilityBar() {
     rootElement.dataset.accessibilityReduceMotion = String(
       preferences.reduceMotion,
     );
-    window.localStorage.setItem(
-      ACCESSIBILITY_STORAGE_KEY,
-      JSON.stringify(preferences),
-    );
+    writeStorage(ACCESSIBILITY_STORAGE_KEY, JSON.stringify(preferences));
   }, [preferences]);
 
   const updatePreference = <Key extends keyof AccessibilityPreferences>(
@@ -97,7 +93,7 @@ export default function AccessibilityBar() {
 
   const resetPreferences = () => {
     setPreferences(DEFAULT_PREFERENCES);
-    window.localStorage.removeItem(ACCESSIBILITY_STORAGE_KEY);
+    removeStorage(ACCESSIBILITY_STORAGE_KEY);
   };
 
   return (

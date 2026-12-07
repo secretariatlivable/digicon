@@ -1,13 +1,14 @@
 import { StrictMode, Component, type ReactNode } from "react";
 import { BrowserRouter } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import { AuthProvider } from "@/lib/auth";
 import { A11yProvider } from "@/lib/a11y";
+// The one shared client: AuthProvider.signOut clears this same instance.
+import { queryClient } from "@/lib/queryClient";
 import "./index.css";
 
-const queryClient = new QueryClient();
 
 class RootErrorBoundary extends Component<
   { children: ReactNode },

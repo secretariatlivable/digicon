@@ -22,6 +22,16 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 ROUTES = ["/", "/login", "/signup", "/pricing", "/support", "/blog", "/about", "/c/test-slug"]
+# Second pass with Web Storage that throws (site data blocked, some private modes).
+BLOCKED_STORAGE_ROUTES = ["/", "/login"]
+BLOCKED_STORAGE_SCRIPT = """
+(() => {
+  const blocked = () => { throw new DOMException('storage blocked (smoke test)', 'SecurityError'); };
+  for (const name of ['getItem', 'setItem', 'removeItem', 'clear', 'key']) {
+    Storage.prototype[name] = blocked;
+  }
+})();
+"""
 ERROR_SCREEN = "Something went wrong"
 IGNORED_HOSTS = ("placeholder.supabase.co",)
 
@@ -43,8 +53,10 @@ def _launch(p):
         return p.chromium.launch(executable_path=os.environ.get("CHROME_PATH", "/usr/bin/google-chrome"))
 
 
-def check_route(browser, base_url: str, route: str) -> list[str]:
+def check_route(browser, base_url: str, route: str, block_storage: bool = False) -> list[str]:
     page = browser.new_page()
+    if block_storage:
+        page.add_init_script(BLOCKED_STORAGE_SCRIPT)
     errors: list[str] = []
     page.on(
         "console",
@@ -70,20 +82,25 @@ def main() -> int:
     parser.add_argument("--base-url", default="http://localhost:4173")
     args = parser.parse_args()
 
+    runs = [(route, False) for route in ROUTES] + [(route, True) for route in BLOCKED_STORAGE_ROUTES]
     failures = 0
     with sync_playwright() as p:
         browser = _launch(p)
-        for route in ROUTES:
-            errors = check_route(browser, args.base_url, route)
+        for route, blocked in runs:
+            label = f"{route} [storage blocked]" if blocked else route
+            errors = check_route(browser, args.base_url, route, block_storage=blocked)
+            if blocked:
+                # Only the error screen counts here: libraries may legitimately log the failure.
+                errors = [e for e in errors if e.startswith("error screen")]
             if errors:
                 failures += 1
-                print(f"FAIL {route}")
+                print(f"FAIL {label}")
                 for err in errors:
                     print(f"     {err}")
             else:
-                print(f"ok   {route}")
+                print(f"ok   {label}")
         browser.close()
-    print(f"\n{len(ROUTES) - failures}/{len(ROUTES)} routes passed")
+    print(f"\n{len(runs) - failures}/{len(runs)} checks passed")
     return 1 if failures else 0
 
 
