@@ -1,8 +1,13 @@
-// Typed fetch layer over the FastAPI backend. Base is the relative "/api" prefix so the
-// same code works in dev (Vite proxies /api → :8001) and behind a single origin in prod.
+// Typed fetch layer over the FastAPI backend. By default the base is the relative "/api"
+// prefix (dev: Vite proxies /api → :8001; prod behind a single origin). Static hosts whose
+// API lives on another origin set VITE_API_BASE_URL (e.g. https://api.example.com).
 import { supabase } from "@/lib/supabase";
 
-const BASE = "/api";
+/** Absolute-or-relative URL for an API path (path given without the "/api" prefix). */
+export function apiUrl(path: string): string {
+  const origin = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+  return `${origin}/api${path}`;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -27,7 +32,7 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
   if (body !== undefined) headers.set("Content-Type", "application/json");
   if (session?.access_token) headers.set("Authorization", `Bearer ${session.access_token}`);
 
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetch(apiUrl(path), {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

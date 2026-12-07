@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import CardCanvas from "@/components/card/CardCanvas";
 import { EmptyState, ErrorState, LoadingState, PremiumBadge, SectionHeading } from "@/components/kit";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import type { DigitalCard } from "@/types";
@@ -77,7 +77,7 @@ export default function Share() {
             <div className="glass rounded-xl p-5 text-center">
               <p className="label-caps">Scan to connect</p>
               <img
-                src={`/api/public/cards/${card.slug}/qr.png`}
+                src={apiUrl(`/public/cards/${card.slug}/qr.png`)}
                 alt={`QR code for ${card.name}'s DigiCon card`}
                 className="mx-auto mt-3 h-44 w-44 rounded-xl border border-border bg-white p-2"
                 data-testid="share-qr-image"
@@ -133,7 +133,7 @@ export default function Share() {
                   Chat
                 </a>
                 <a
-                  href={`/api/public/cards/${card.slug}/vcard`}
+                  href={apiUrl(`/public/cards/${card.slug}/vcard`)}
                   className="glass-soft flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm transition-colors duration-200 hover:border-primary/40"
                   data-testid="share-via-vcard"
                 >

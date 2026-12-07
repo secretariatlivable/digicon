@@ -11,7 +11,7 @@ import { ErrorState, LoadingState, SectionHeading, UpgradeGate } from "@/compone
 // Import the shared button component and its class generator.
 import { Button, buttonVariants } from "@/components/ui/button";
 // Import the existing authenticated backend API helper.
-import { apiGet } from "@/lib/api";
+import { apiGet, apiUrl } from "@/lib/api";
 // Import the real Supabase wallet Edge Function integrations.
 import { addToAppleWallet, addToGoogleWallet } from "@/lib/wallet";
 // Import the DigiCon authentication state.
@@ -119,7 +119,7 @@ export default function WalletExport() {
         >
           <div className="flex items-center gap-3">
             <img
-              src={`/api/public/cards/${card.slug}/qr.png`}
+              src={apiUrl(`/public/cards/${card.slug}/qr.png`)}
               alt="Card QR code"
               className="h-24 w-24 rounded-lg border border-border bg-white p-1.5"
               data-testid="wallet-qr"
@@ -138,7 +138,7 @@ export default function WalletExport() {
 
           <div className="grid gap-2 sm:grid-cols-2">
             <a
-              href={`/api/public/cards/${card.slug}/qr.png`}
+              href={apiUrl(`/public/cards/${card.slug}/qr.png`)}
               download
               className={buttonVariants({ variant: "outline" })}
               data-testid="wallet-download-qr"
@@ -148,7 +148,7 @@ export default function WalletExport() {
             </a>
 
             <a
-              href={`/api/public/cards/${card.slug}/vcard`}
+              href={apiUrl(`/public/cards/${card.slug}/vcard`)}
               className={buttonVariants({ variant: "outline" })}
               data-testid="wallet-download-vcard"
             >
