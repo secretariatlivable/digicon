@@ -37,7 +37,6 @@ import {
 
 import {
   dirname,
-  extname,
   join,
   relative,
   resolve,

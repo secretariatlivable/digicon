@@ -15,9 +15,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      # package.json and package-lock.json are currently from different dependency generations.
-      # Reconcile dependencies without requiring a clean npm-ci lockfile match.
-      - run: rm -f package-lock.json && npm install --no-audit --no-fund --package-lock=false
+      - run: npm ci --no-audit --no-fund
       - run: npx tsc --noEmit -p tsconfig.app.json
       - run: npm run lint
       - run: npx vite build

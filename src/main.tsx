@@ -56,7 +56,7 @@ createRoot(rootEl!).render(
   <StrictMode>
     <RootErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
           <AuthProvider> {/* WRAPPED APP */}
             <App />
           </AuthProvider>
