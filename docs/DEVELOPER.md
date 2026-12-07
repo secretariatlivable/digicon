@@ -619,6 +619,10 @@ CI (`.github/workflows/verify.yml`) runs typecheck (`tsc -b --noEmit`), lint, vi
 
 `npm run preview` serves the production build on port 4173; add `http://localhost:4173` to the backend `FRONTEND_ORIGINS` (and `CORS_ORIGINS`) to test checkout from it.
 
+### Route smoke test
+
+`scripts/smoke-routes.py` (Python Playwright; falls back to `/usr/bin/google-chrome`) opens `/`, `/login`, `/signup`, `/pricing`, `/support`, `/blog`, `/about` and `/c/test-slug` in a real browser and fails on the root error screen or console errors. Build with placeholder `VITE_SUPABASE_*` values, run `npx vite preview --port 4173`, then `python3 scripts/smoke-routes.py`. It is not run in CI.
+
 ### End-to-end priorities
 
 Test the highest-value journeys:
