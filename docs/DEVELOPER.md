@@ -621,7 +621,7 @@ CI (`.github/workflows/verify.yml`) runs typecheck (`tsc -b --noEmit`), lint, vi
 
 ### Route smoke test
 
-`scripts/smoke-routes.py` (Python Playwright; falls back to `/usr/bin/google-chrome`) opens `/`, `/login`, `/signup`, `/pricing`, `/support`, `/blog`, `/about` and `/c/test-slug` in a real browser and fails on the root error screen or console errors. Build with placeholder `VITE_SUPABASE_*` values, run `npx vite preview --port 4173`, then `python3 scripts/smoke-routes.py`. It is not run in CI.
+`scripts/smoke-routes.py` (Python Playwright; falls back to `/usr/bin/google-chrome`) opens `/`, `/login`, `/signup`, `/pricing`, `/support`, `/blog`, `/about` and `/c/test-slug` in a real browser and fails on the root error screen or console errors. A second pass loads `/` and `/login` with Web Storage methods that throw and fails only on the error screen. Widgets mounted on every route must use `src/lib/storage.ts` (`readStorage`/`writeStorage`/`removeStorage`) rather than calling `localStorage` directly. Build with placeholder `VITE_SUPABASE_*` values, run `npx vite preview --port 4173`, then `python3 scripts/smoke-routes.py`. It is not run in CI.
 
 ### End-to-end priorities
 
@@ -831,6 +831,8 @@ Known gaps on this branch, stated as facts about the code.
 - The scope of the Eco feature and a consent checkbox on public-card contact capture (Philippine Data Privacy Act) are undecided product items.
 - Stale-tab chunk errors after a deploy show the error screen with Reload; there is no automatic self-heal yet.
 - The blog UI still reads and writes the Supabase `blog_posts` table directly rather than the API `/api/posts` routes.
+- Two accessibility settings systems: the visible `src/a11y/AccessibilityBar.tsx` (key `digicon-accessibility-preferences`, `data-accessibility-*` attributes) and `src/lib/a11y.tsx` (`useA11y`, key `digicon.a11y.v1`, `a11y-*` classes with no CSS). Its panel `AccessibilityTools` is not rendered, so the bar's Reduce motion never reaches AuthPage's `calm`; `src/a11y/a11y.ts` is an unused third provider.
+- The unused `StripeCheckoutButton.tsx` and `PayPalSubscriptionButton.tsx` build return URLs from `window.location.origin`, dropping the deploy base path (`/digicon/`).
 - Cross-origin QR download: with a separate API origin, the `download` attribute on the "Download QR image" link (`src/pages/WalletExport.tsx`) is ignored by browsers, so the PNG opens in a new tab instead of downloading.
 - `scripts/check-repo-complete.sh` lists `docs/stripe-setup.md`, which does not exist in the repository.
 
