@@ -108,6 +108,8 @@ export function StatusBadge({ status, testId }: { status: string; testId?: strin
 export function LoadingState({ label = "Loading…", testId }: { label?: string; testId?: string }) {
   return (
     <div
+      role="status"
+      aria-live="polite"
       className="glass-soft flex items-center justify-center gap-2.5 rounded-xl p-8 text-sm text-muted-foreground"
       data-testid={testId ?? "loading-state"}
     >

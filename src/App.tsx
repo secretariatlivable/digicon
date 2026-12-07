@@ -1,4 +1,5 @@
 // Import the route primitives used by the DigiCon single-page application.
+import { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";
 // Import the global notification component.
 import { Toaster } from "@/components/ui/sonner";
@@ -6,40 +7,43 @@ import { Toaster } from "@/components/ui/sonner";
 import InstallPrompt from "@/pwa/InstallPrompt";
 // Import the protected and public layout primitives.
 import { Protected } from "@/components/layout/Layouts";
+// Import the shared loading state used while lazy route chunks download.
+import { LoadingState } from "@/components/kit";
 // Import the global accessibility and privacy interfaces.
 import AccessibilityBar from "@/a11y/AccessibilityBar";
 import CookieConsent from "@/a11y/CookieConsent";
-// Import all public and authenticated DigiCon pages.
+// Keep the first-paint public and authentication pages in the entry bundle.
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Signup from "@/pages/Signup";
-import Onboarding from "@/pages/Onboarding";
-import Dashboard from "@/pages/DashboardPage";
-import MyCards from "@/pages/MyCards";
-import CardBuilder from "@/pages/CardBuilder";
-import Share from "@/pages/Share";
 import PublicCard from "@/pages/PublicCard";
-import Contacts from "@/pages/Contacts";
-import ContactDetail from "@/pages/ContactDetail";
-import FollowUps from "@/pages/FollowUps";
-import Crm from "@/pages/Crm";
-import Analytics from "@/pages/Analytics";
-import WalletExport from "@/pages/WalletExport";
-import LandingPwa from "@/pages/LandingPwa";
-import Settings from "@/pages/Settings";
-import Admin from "@/pages/Admin";
-import Pricing from "@/pages/Pricing";
-import InfoPage from "@/pages/InfoPage";
-import SupportPage from "@/pages/SupportPage";
-import { Blog, BlogArticle } from "@/pages/Blog";
-import Tools from "@/pages/Tools";
-import NetworkingTracker from "@/pages/NetworkingTracker";
-import {
-  Billing,
-  Checkout,
-  PaymentCancel,
-  PaymentSuccess,
-} from "@/pages/Billing";
+
+// Lazy-load every other page so each route downloads on demand.
+const Onboarding = lazy(() => import("@/pages/Onboarding"));
+const Dashboard = lazy(() => import("@/pages/DashboardPage"));
+const MyCards = lazy(() => import("@/pages/MyCards"));
+const CardBuilder = lazy(() => import("@/pages/CardBuilder"));
+const Share = lazy(() => import("@/pages/Share"));
+const Contacts = lazy(() => import("@/pages/Contacts"));
+const ContactDetail = lazy(() => import("@/pages/ContactDetail"));
+const FollowUps = lazy(() => import("@/pages/FollowUps"));
+const Crm = lazy(() => import("@/pages/Crm"));
+const Analytics = lazy(() => import("@/pages/Analytics"));
+const WalletExport = lazy(() => import("@/pages/WalletExport"));
+const LandingPwa = lazy(() => import("@/pages/LandingPwa"));
+const Settings = lazy(() => import("@/pages/Settings"));
+const Admin = lazy(() => import("@/pages/Admin"));
+const Pricing = lazy(() => import("@/pages/Pricing"));
+const InfoPage = lazy(() => import("@/pages/InfoPage"));
+const SupportPage = lazy(() => import("@/pages/SupportPage"));
+const Blog = lazy(() => import("@/pages/Blog").then((m) => ({ default: m.Blog })));
+const BlogArticle = lazy(() => import("@/pages/Blog").then((m) => ({ default: m.BlogArticle })));
+const Tools = lazy(() => import("@/pages/Tools"));
+const NetworkingTracker = lazy(() => import("@/pages/NetworkingTracker"));
+const Billing = lazy(() => import("@/pages/Billing").then((m) => ({ default: m.Billing })));
+const Checkout = lazy(() => import("@/pages/Billing").then((m) => ({ default: m.Checkout })));
+const PaymentCancel = lazy(() => import("@/pages/Billing").then((m) => ({ default: m.PaymentCancel })));
+const PaymentSuccess = lazy(() => import("@/pages/Billing").then((m) => ({ default: m.PaymentSuccess })));
 
 // Define every public informational route served by the shared information page.
 const INFO_PATHS = [
@@ -58,7 +62,16 @@ export default function App() {
   // Render the complete DigiCon application.
   return (
     <>
-      {/* Render every route without duplicating global accessibility code. */}
+      {/* Render every route; lazy pages show a shared loading state while they load. */}
+      <Suspense
+        fallback={
+          <div className="min-h-screen px-4 pb-24 pt-24">
+            <div className="mx-auto max-w-md">
+              <LoadingState testId="route-loading" />
+            </div>
+          </div>
+        }
+      >
       <Routes>
         {/* Render the public landing experience. */}
         <Route path="/" element={<Landing />} />
@@ -163,6 +176,7 @@ export default function App() {
         {/* Send unknown routes to the public landing page. */}
         <Route path="*" element={<Landing />} />
       </Routes>
+      </Suspense>
 
       {/* Render global application notifications. */}
       <Toaster position="top-center" richColors />
