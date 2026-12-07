@@ -78,14 +78,11 @@ def test_settings_load_dotenv_before_reading_env(reload_settings, monkeypatch, t
     assert mod.IS_PRODUCTION is True
 
 
-async def test_startup_warns_about_insecure_dev_defaults(client, caplog):
-    import server
-
+def test_wildcard_cors_warns(reload_settings, caplog):
+    mod = reload_settings(CORS_ORIGINS="*")
     with caplog.at_level(logging.WARNING, logger="lib.settings"):
-        async with server.app.router.lifespan_context(server.app):
-            pass
-    text = caplog.text
-    assert "CORS_ORIGINS" in text
+        mod.log_insecure_defaults()
+    assert "CORS_ORIGINS" in caplog.text
 
 
 def test_dev_default_secret_warns(reload_settings, caplog):

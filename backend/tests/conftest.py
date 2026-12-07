@@ -1,7 +1,5 @@
 """In-process test harness: FastAPI app + mongomock, no live server or real MongoDB."""
 import os
-import sys
-import types
 
 # Must be set before lib.db / lib.settings are imported.
 os.environ["MONGO_URL"] = "mongodb://localhost:27017"
@@ -10,31 +8,11 @@ os.environ["JWT_SECRET"] = "test-secret-0123456789-abcdefghijklmnop"  # >= 32 by
 # lib.settings loads backend/.env without overriding existing vars, so pin these explicitly
 # to keep the suite independent of a developer's local .env.
 os.environ["APP_ENV"] = "development"
-os.environ["CORS_ORIGINS"] = "*"
+os.environ["CORS_ORIGINS"] = "https://app.example.com"
+os.environ["STRIPE_API_KEY"] = "sk_test_x"
+os.environ["STRIPE_WEBHOOK_SECRET"] = "whsec_test"
 os.environ["SUPABASE_URL"] = ""
 os.environ["SUPABASE_ANON_KEY"] = ""
-
-# TEMP: removed in Task 3
-_pkg = types.ModuleType("emergentintegrations")
-_pay = types.ModuleType("emergentintegrations.payments")
-_stripe = types.ModuleType("emergentintegrations.payments.stripe")
-_checkout = types.ModuleType("emergentintegrations.payments.stripe.checkout")
-
-
-class _Fake:  # TEMP: removed in Task 3
-    def __init__(self, *args, **kwargs):
-        pass
-
-
-_checkout.CheckoutSessionRequest = type("CheckoutSessionRequest", (_Fake,), {})
-_checkout.StripeCheckout = type("StripeCheckout", (_Fake,), {})
-for _name, _mod in {
-    "emergentintegrations": _pkg,
-    "emergentintegrations.payments": _pay,
-    "emergentintegrations.payments.stripe": _stripe,
-    "emergentintegrations.payments.stripe.checkout": _checkout,
-}.items():
-    sys.modules.setdefault(_name, _mod)
 
 import jwt  # noqa: E402
 import httpx  # noqa: E402

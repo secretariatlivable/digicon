@@ -1,15 +1,13 @@
 import os
 from datetime import datetime, timezone
-from typing import Optional
 
-from emergentintegrations.payments.stripe.checkout import (
-    CheckoutSessionRequest,
-    StripeCheckout,
-)
+import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from lib.auth import current_user, optional_user
+from lib import settings
+from lib.auth import current_user
 from lib.db import db
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -38,16 +36,11 @@ class PaymentStatus(BaseModel):
     payment_status: str
 
 
-def checkout_client(request: Request) -> StripeCheckout:
+def _api_key() -> str:
     api_key = os.environ.get("STRIPE_API_KEY", "").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="Stripe checkout is not configured.")
-
-    host_url = str(request.base_url)
-    return StripeCheckout(
-        api_key=api_key,
-        webhook_url=f"{host_url}api/webhook/stripe",
-    )
+    return api_key
 
 
 @router.get("/plans")
@@ -65,18 +58,36 @@ async def create_checkout(body: CheckoutRequest, request: Request, user: dict = 
         raise HTTPException(status_code=400, detail="Unknown plan")
 
     origin = body.origin_url.rstrip("/")
-    session = await checkout_client(request).create_checkout_session(
-        CheckoutSessionRequest(
-            amount=plan["amount"],
-            currency="usd",
-            success_url=f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{origin}/payment/cancel",
-            metadata={"user_id": user["id"], "plan_id": body.plan_id},
+    if origin not in settings.FRONTEND_ORIGINS:
+        raise HTTPException(status_code=400, detail="Unsupported origin")
+
+    api_key = _api_key()
+    try:
+        session = await run_in_threadpool(
+            lambda: stripe.checkout.Session.create(
+                api_key=api_key,
+                mode="payment",
+                line_items=[
+                    {
+                        "quantity": 1,
+                        "price_data": {
+                            "currency": "usd",
+                            "unit_amount": round(plan["amount"] * 100),
+                            "product_data": {"name": plan["label"]},
+                        },
+                    }
+                ],
+                success_url=f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
+                cancel_url=f"{origin}/payment/cancel",
+                client_reference_id=user["id"],
+                metadata={"user_id": user["id"], "plan_id": body.plan_id},
+            )
         )
-    )
+    except stripe.StripeError:
+        raise HTTPException(status_code=502, detail="Could not create checkout session")
     await db.payment_transactions.insert_one(
         {
-            "session_id": session.session_id,
+            "session_id": session.id,
             "user_id": user["id"],
             "plan_id": body.plan_id,
             "amount": plan["amount"],
@@ -87,7 +98,7 @@ async def create_checkout(body: CheckoutRequest, request: Request, user: dict = 
             "updated_at": datetime.now(timezone.utc),
         }
     )
-    return CheckoutResponse(checkout_url=session.url, session_id=session.session_id)
+    return CheckoutResponse(checkout_url=session.url, session_id=session.id)
 
 
 async def _grant(record: dict) -> None:
@@ -103,17 +114,20 @@ async def _grant(record: dict) -> None:
 
 
 @router.get("/status/{session_id}", response_model=PaymentStatus)
-async def payment_status(session_id: str, request: Request, _: Optional[dict] = Depends(optional_user)):
+async def payment_status(session_id: str, user: dict = Depends(current_user)):
     record = await db.payment_transactions.find_one({"session_id": session_id})
-    if not record:
+    if not record or record.get("user_id") != user["id"]:
         raise HTTPException(status_code=404, detail="Transaction not found")
     if record.get("payment_status") != "paid":
         try:
-            status = await checkout_client(request).get_checkout_status(session_id)
-            if status.payment_status == "paid" or status.status == "complete":
+            api_key = _api_key()
+            remote = await run_in_threadpool(
+                lambda: stripe.checkout.Session.retrieve(session_id, api_key=api_key)
+            )
+            if remote.payment_status == "paid":
                 await _grant(record)
                 record = await db.payment_transactions.find_one({"session_id": session_id}) or record
-        except Exception:  # transient Stripe error — report DB state
+        except Exception:  # transient Stripe error / not configured — report DB state
             pass
     return PaymentStatus(
         session_id=session_id, status=record["status"], payment_status=record["payment_status"]
@@ -125,16 +139,21 @@ webhook_router = APIRouter(tags=["payments"])
 
 @webhook_router.post("/webhook/stripe")
 async def stripe_webhook(request: Request):
+    secret = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="Stripe webhook is not configured.")
     body = await request.body()
     try:
-        event = await checkout_client(request).handle_webhook(
-            body, request.headers.get("Stripe-Signature", "")
+        event = stripe.Webhook.construct_event(
+            body, request.headers.get("Stripe-Signature", ""), secret
         )
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid webhook signature")
 
-    if event.payment_status == "paid" and event.session_id:
-        record = await db.payment_transactions.find_one({"session_id": event.session_id})
-        if record:
-            await _grant(record)
+    if event["type"] == "checkout.session.completed":
+        obj = event["data"]["object"]
+        if obj.get("payment_status") == "paid" and obj.get("id"):
+            record = await db.payment_transactions.find_one({"session_id": obj["id"]})
+            if record:
+                await _grant(record)
     return {"status": "ok"}
