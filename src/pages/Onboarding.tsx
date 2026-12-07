@@ -10,8 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiPost } from "@/lib/api";
-import { createBusinessCard } from "@/lib/cardMutations";
-import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { CARD_TEMPLATES, type CardInput } from "@/types";
 
@@ -67,69 +65,24 @@ export default function Onboarding() {
       if (!form.name.trim()) throw new Error("Please enter your name.");
       if (!user) throw new Error("You must be signed in to finish onboarding.");
 
-      // upsert (not update): an update silently matches zero rows when the
-      // profile row was never provisioned, which left the account half-set-up.
-      const { error: profileError } = await supabase.from("profiles").upsert(
-        {
-          id: user.id,
-          email: user.email,
-          full_name: form.name.trim(),
-          company_name: form.company.trim(),
-          avatar_url: form.avatar_url.trim(),
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" },
-      );
-
-      if (profileError) throw profileError;
-
-      const { data: existingCard, error: cardLookupError } = await supabase
-        .from("business_cards")
-        .select("id")
-        .eq("user_id", user.id)
-        .limit(1)
-        .maybeSingle();
-
-      if (cardLookupError) throw cardLookupError;
-
-      if (!existingCard) {
-        // Same trusted RPC the card builder uses: it derives ownership from
-        // auth.uid(), applies defaults and enforces plan limits server-side.
-        const result = await createBusinessCard({
-          full_name: form.name.trim(),
-          job_title: form.title.trim(),
-          company: form.company.trim(),
-          phone: form.phone.trim(),
-          email: user.email,
-          website: "",
-          address: "",
-          bio: "",
-          card_color: "#007AFF",
-          accent_color: "#22d3ee",
-          design_template: form.template,
-          font_family: "Inter",
-          photo_url: form.avatar_url.trim(),
-        });
-
-        if (!result.ok) throw new Error(result.message);
-      }
-
-      // Keep the legacy FastAPI data mirror in sync while the remaining
-      // application endpoints are being migrated to Supabase. A backend
-      // outage must not invalidate the authoritative Supabase onboarding.
-      try {
-        await apiPost("/auth/onboarding", form);
-      } catch (mirrorError) {
-        console.warn("[DigiCon] Backend onboarding mirror unavailable:", mirrorError);
-      }
+      // The backend is the single source of truth: this one call updates the
+      // user and creates their first card. Errors surface via onError.
+      await apiPost("/auth/onboarding", {
+        name: form.name.trim(),
+        title: form.title.trim(),
+        company: form.company.trim(),
+        phone: form.phone.trim(),
+        avatar_url: form.avatar_url.trim(),
+        networking_goal: form.networking_goal,
+        template: form.template,
+      });
     },
     onSuccess: async () => {
       await refreshProfile();
       setStep(3);
     },
     onError: (error: unknown) => {
-      // Log the real cause (Supabase errors are plain objects, not Error
-      // instances) so a failure is diagnosable instead of a generic toast.
+      // Log the real cause so a failure is diagnosable instead of a generic toast.
       console.error("[DigiCon] Onboarding save failed:", error);
       const detail =
         error && typeof error === "object" && "message" in error
