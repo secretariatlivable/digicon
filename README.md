@@ -135,7 +135,7 @@ Exceptions to know about:
 
 - The blog and the admin blog editor in the SPA (`src/lib/blogApi.ts`) still read and write the Supabase `blog_posts` table directly; the backend also exposes `/api/posts`.
 - `src/lib/wallet.ts` and `src/pages/WalletExport.tsx` still call Supabase Edge Functions and RPCs (see Open items).
-- The backend still contains cookie-session `/api/auth/signup` and `/api/auth/login` endpoints. The SPA does not use them; the legacy `digicon_session` cookie is still accepted by `optional_user`.
+- The backend keeps cookie-session `/api/auth/signup` and `/api/auth/login` endpoints for local development only. Outside `APP_ENV=development` they return `404` and the legacy `digicon_session` cookie is ignored. The SPA does not use them.
 
 ### Architectural boundary
 
@@ -302,9 +302,9 @@ Plan state lives in the API (`users.plan`: `free`, `pro`, `business`). The API e
 Payments use the official `stripe` SDK in `backend/routers/payments.py`:
 
 - the server holds the price book (`PLANS`: `pro_monthly` at $11, `pro_yearly` at $111); the client sends only a plan id;
-- `POST /api/payments/checkout` creates a one-time Stripe Checkout payment;
+- `POST /api/payments/checkout` creates a one-time Stripe Checkout card payment (`payment_method_types=["card"]`). `origin_url` is the SPA URL including its base path (e.g. `https://example.github.io/digicon`); its scheme and host must be in `FRONTEND_ORIGINS`, and the path is kept for the success and cancel URLs;
 - `GET /api/payments/status/{session_id}` reports payment state;
-- `POST /api/webhook/stripe` is verified with `STRIPE_WEBHOOK_SECRET` and grants the plan;
+- `POST /api/webhook/stripe` is verified with `STRIPE_WEBHOOK_SECRET` and grants the plan on a paid `checkout.session.completed` or `checkout.session.async_payment_succeeded`;
 - `GET /api/payments/plans` feeds the Pricing page, which sends paid calls to action to `/billing`.
 
 A successful payment sets the plan permanently: there is no subscription renewal or expiry. PayPal is not supported by the API.
@@ -319,8 +319,8 @@ The API is a FastAPI app (`backend/server.py`) with every route under `/api`. In
 
 | Router | Routes |
 |---|---|
-| `auth` | `GET /auth/me`, `POST /auth/onboarding`, `PATCH /auth/profile`; legacy `POST /auth/signup`, `/auth/login`, `/auth/logout` |
-| `cards` | `GET/POST /cards`, `PUT/DELETE /cards/{id}`, `GET /cards/{id}/export`; public: `GET /public/cards/{slug}`, `/qr.png`, `/vcard` and `POST /public/cards/{slug}/connect` |
+| `auth` | `GET /auth/me`, `POST /auth/onboarding`, `PATCH /auth/profile`; legacy `POST /auth/signup`, `/auth/login` (development only, `404` elsewhere), `/auth/logout` |
+| `cards` | `GET/POST /cards`, `PUT/DELETE /cards/{id}`, `GET /cards/{id}/export`; public: `GET /public/cards/{slug}`, `/qr.png` (encodes `PUBLIC_APP_URL`), `/vcard` (published cards only) and `POST /public/cards/{slug}/connect` |
 | `relationships` | `/relationships` CRUD, `/relationships/{id}/interactions` |
 | `followups` | `/followups` list, create, patch, delete |
 | `insights` | `GET /dashboard`, `GET /analytics` |
@@ -369,7 +369,7 @@ Supabase Auth is the identity provider. The API validates each bearer token agai
 
 ### Production configuration
 
-The backend refuses to start in production (`APP_ENV=production`) when `JWT_SECRET` is missing or is the development default, when `CORS_ORIGINS` or `FRONTEND_ORIGINS` is missing or contains `*`, or when `SUPABASE_URL` or `SUPABASE_ANON_KEY` is missing. An `APP_ENV` other than `production` or `development` also stops startup. `seed.py` refuses to run in production.
+The backend refuses to start in production (`APP_ENV=production`) when `JWT_SECRET` is missing or is the old public development value, when `CORS_ORIGINS` or `FRONTEND_ORIGINS` is missing or contains `*`, when `PUBLIC_APP_URL` is missing or not `https://`, or when `SUPABASE_URL` or `SUPABASE_ANON_KEY` is missing. An `APP_ENV` other than `production` or `development` also stops startup. `seed.py` refuses to run in production.
 
 ### Authorization
 
@@ -436,7 +436,8 @@ There is no `.env.example` file; use these tables. The backend loads `backend/.e
 | `VITE_SUPABASE_URL` | Yes | Supabase project URL (auth) |
 | `VITE_SUPABASE_ANON_KEY` | Yes | Supabase public/anon key |
 | `VITE_API_BASE_URL` | No | Origin of the API, no trailing `/api`. Empty means same origin (`/api`) |
-| `VITE_PUBLIC_APP_URL` | No | Canonical origin for share URLs and QR codes |
+| `VITE_PUBLIC_APP_URL` | No | Canonical origin for share URLs and QR codes in legacy wallet code (`src/lib/wallet.ts`, unrouted `CardsPage`) |
+| `VITE_STRIPE_TEST_MODE` | No | `true` shows the Stripe test-card hint on checkout outside `npm run dev` |
 | `VITE_PAYPAL_CLIENT_ID`, `VITE_PAYPAL_ENVIRONMENT`, `VITE_STRIPE_PUBLISHABLE_KEY` | No | Read only by deprecated components (see Open items) |
 
 ### Backend
@@ -446,9 +447,10 @@ There is no `.env.example` file; use these tables. The backend loads `backend/.e
 | `APP_ENV` | No | `production` or `development` (default `development`); anything else refuses to start |
 | `MONGO_URL` | Yes | MongoDB connection string (`backend/lib/db.py`) |
 | `DB_NAME` | Yes | MongoDB database name |
-| `JWT_SECRET` | Production | Signs the legacy session cookie; must not be the development default |
+| `JWT_SECRET` | Production | Signs the development-only legacy session cookie. Unset in development: a random per-process secret (with a warning) |
 | `CORS_ORIGINS` | Production | Comma-separated allowed origins; no `*` in production |
 | `FRONTEND_ORIGINS` | No | Allowed frontend origins; falls back to `CORS_ORIGINS` without `*`, then `http://localhost:3000` in development |
+| `PUBLIC_APP_URL` | Production | Where the SPA is served, origin plus base path (e.g. `https://example.github.io/digicon`); QR codes encode `{PUBLIC_APP_URL}/c/{slug}`. Development default `http://localhost:3000` |
 | `SUPABASE_URL` | Production | Used to validate bearer tokens |
 | `SUPABASE_ANON_KEY` | Production | Used to validate bearer tokens |
 | `STRIPE_API_KEY` | For payments | Without it checkout returns 503 |
@@ -485,7 +487,10 @@ npm run typecheck    # tsc -b --noEmit
 npm run lint         # oxlint
 npm test             # vitest run
 npm run build        # tsc -b && vite build
+npm run preview      # serve the build on http://localhost:4173
 ```
+
+`npm run preview` serves the production build on port 4173; add `http://localhost:4173` to the backend `FRONTEND_ORIGINS` (and `CORS_ORIGINS`) to test checkout from it.
 
 Backend tests:
 
@@ -509,15 +514,17 @@ The `supabase/` directory is legacy. It holds migrations and SQL tests from when
 ```text
 frontend
   ├── npm ci
-  ├── TypeScript typecheck (tsconfig.app.json)
+  ├── TypeScript typecheck (tsc -b --noEmit)
   ├── lint (oxlint)
+  ├── vitest (npm test)
   └── Vite build
+
+backend
+  └── pytest tests (Python 3.13, in process, mongomock)
 
 migrations
   └── PostgreSQL migration + RLS assertions (legacy Supabase SQL)
 ```
-
-CI does not run vitest or the backend pytest suite; run both locally before merging (section 13).
 
 `scripts/preflight.mjs` detects unresolved aliased imports and missing runtime assets.
 
@@ -531,12 +538,13 @@ DigiCon is two deployables: a Vite SPA and the FastAPI backend.
 
 1. set `VITE_API_BASE_URL` to the API origin (no trailing `/api`) in the SPA build environment;
 2. add that origin to `connect-src` and `img-src` in the `netlify.toml` CSP (QR images load from the API);
-3. list the static site's origin in the backend `CORS_ORIGINS` and `FRONTEND_ORIGINS`.
+3. list the static site's origin in the backend `CORS_ORIGINS` and `FRONTEND_ORIGINS`;
+4. set the backend `PUBLIC_APP_URL` to the SPA's URL including its base path, so QR codes open the SPA rather than the API host.
 
 Before deployment, run `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` and the backend tests, then confirm:
 
 1. hosting and backend environment variables are configured;
-2. Supabase Auth redirect URLs include the deployed origin;
+2. Supabase Auth redirect URLs include the deployed origin and base path (sign-up and reset emails redirect to `<base>/login`);
 3. the Stripe webhook points at `/api/webhook/stripe` and `STRIPE_WEBHOOK_SECRET` matches;
 4. the CSP matches actual third-party integrations and the API origin;
 5. `/c/:slug` works anonymously;
@@ -688,7 +696,7 @@ Known gaps on this branch. Each is a fact about the code, not a plan.
 - The scope of the Eco feature and a consent checkbox on public-card contact capture (Philippine Data Privacy Act) are undecided product items.
 - Stale-tab chunk errors after a deploy show the error screen with Reload; there is no automatic self-heal yet.
 - The blog UI still reads and writes the Supabase `blog_posts` table directly rather than the API `/api/posts` routes.
-- CI (`verify.yml`) does not run vitest or the backend pytest suite.
+- Cross-origin QR download: with a separate API origin, the `download` attribute on the "Download QR image" link (`src/pages/WalletExport.tsx`) is ignored by browsers, so the PNG opens in a new tab instead of downloading.
 - `scripts/check-repo-complete.sh` lists `docs/stripe-setup.md`, which does not exist in the repository.
 
 ## Final principle

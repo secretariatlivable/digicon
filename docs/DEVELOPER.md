@@ -161,14 +161,17 @@ MongoDB users document (created on first request, plan "free")
 - `src/lib/api.ts` attaches the current Supabase access token to every API call. `VITE_API_BASE_URL` selects the API origin; empty means same-origin `/api`.
 - `backend/lib/auth.py` never decodes the token itself; it asks Supabase to validate it, then looks up or creates the mirrored user. Role, plan and onboarding state are read from MongoDB.
 - The frontend reads plan, `isPaid`, `isAdmin` and `onboarded` from `GET /api/auth/me` (`src/lib/auth.tsx`, `src/lib/account.ts`). There is no Supabase `profiles` row to read.
-- The backend still accepts the legacy `digicon_session` cookie and has `/api/auth/signup` and `/api/auth/login` endpoints. The SPA does not use them.
+- `/api/auth/signup`, `/api/auth/login` and the legacy `digicon_session` cookie work only with `APP_ENV=development` (`legacy_auth_enabled()` in `backend/lib/auth.py`); elsewhere the endpoints return `404` and the cookie is ignored. The SPA does not use them.
+- `GET /auth/me` has a 10 s timeout (`apiGet(path, { timeoutMs })` in `src/lib/api.ts`; other requests have none). A timeout or error sets `accountError`.
+- After anything that changes the account (payment, profile save, onboarding), call `refreshProfile()` from `useAuth()`. `AuthProvider` is the only account state; do not cache `/auth/me` in React Query.
+- Links that leave the router (share URLs, Stripe return URL, Supabase email redirects) use `appUrl(path)` from `src/lib/api.ts`, which keeps the deploy base path (`/digicon/` on GitHub Pages). In-app links use `<Link>`.
 
 ### Protected route contract
 
 `Protected` (`src/components/layout/Layouts.tsx`) must:
 
 1. wait for session and account resolution;
-2. if the API is unreachable while signed in (`accountError`), show a retry screen with Retry and Sign out, not a redirect;
+2. if the API is unreachable while signed in (`accountError`), show `AccountUnavailable` (`src/components/layout/AccountUnavailable.tsx`: Retry with a pending state, and Sign out), not a redirect. `AuthPage` shows the same screen when sign-in succeeds but `/auth/me` fails;
 3. redirect signed-out users to `/login`, passing the intended path in router state;
 4. send users who have not onboarded to `/onboarding`;
 5. send non-admins away from admin-only routes;
@@ -260,11 +263,12 @@ Stripe is the only supported payment provider. PayPal is not supported by the AP
 ```text
 Pricing page (GET /api/payments/plans)
    ↓
-/billing  →  POST /api/payments/checkout  { plan_id }
+/billing  →  POST /api/payments/checkout  { plan_id, origin_url: appUrl("") }
    ↓
 Stripe Checkout (one-time payment)
    ↓
-POST /api/webhook/stripe   (verified with STRIPE_WEBHOOK_SECRET)
+POST /api/webhook/stripe   (verified with STRIPE_WEBHOOK_SECRET;
+                            checkout.session.completed or .async_payment_succeeded, payment_status "paid")
    ↓
 users.plan updated, payment_transactions recorded
 ```
@@ -273,7 +277,9 @@ Rules:
 
 - The price book is `PLANS` in `backend/routers/payments.py` (`pro_monthly` $11, `pro_yearly` $111). The client sends only a plan id; amounts never come from the browser.
 - The backend uses the official `stripe` SDK. `STRIPE_API_KEY` missing returns `503` from checkout.
-- Checkout is a one-time payment. A successful payment grants the plan permanently; there is no renewal or expiry.
+- Checkout is a one-time card payment (`payment_method_types=["card"]`). A successful payment grants the plan permanently; there is no renewal or expiry.
+- `origin_url` carries the SPA base path. Only its scheme and host are checked against `FRONTEND_ORIGINS`; the normalized path is kept for the success and cancel URLs. Queries, fragments and dot-segments are rejected.
+- The checkout screen lists `PAID_FEATURES` from `src/lib/pricing.ts` (shared with the Pricing page) and prices via `formatPlanPrice`; it shows no price until `/payments/plans` loads. The test-card hint shows only in development or with `VITE_STRIPE_TEST_MODE=true`.
 - `payment_transactions.session_id` has no unique index.
 - Do not leak Stripe terminology into feature authorization; features check `users.plan`.
 
@@ -371,7 +377,7 @@ The backend is one FastAPI app (`backend/server.py`) with every route under `/ap
 
 | Router | Responsibility |
 |---|---|
-| `routers/auth.py` | `/auth/me`, `/auth/onboarding`, `/auth/profile`; legacy `/auth/signup`, `/auth/login`, `/auth/logout` |
+| `routers/auth.py` | `/auth/me`, `/auth/onboarding`, `/auth/profile`; legacy `/auth/signup`, `/auth/login` (development only), `/auth/logout` |
 | `routers/cards.py` | cards CRUD, export, and the public routes under `/public` |
 | `routers/relationships.py` | relationships and their interactions |
 | `routers/followups.py` | follow-ups |
@@ -609,7 +615,9 @@ cd backend && python -m pytest tests -q
 
 `backend/test/` is the older suite: it hits a live server at `BACKEND_URL` (default `http://localhost:8001`) and needs the backend running. Run it with `cd backend && python -m pytest test -q` only against a running instance.
 
-CI (`.github/workflows/verify.yml`) runs typecheck, lint and build, plus the legacy Supabase SQL assertions. It does not run vitest or the backend suites, so run them locally.
+CI (`.github/workflows/verify.yml`) runs typecheck (`tsc -b --noEmit`), lint, vitest and build, the backend `tests` suite on Python 3.13, and the legacy Supabase SQL assertions. The live-server `backend/test/` suite is not run in CI.
+
+`npm run preview` serves the production build on port 4173; add `http://localhost:4173` to the backend `FRONTEND_ORIGINS` (and `CORS_ORIGINS`) to test checkout from it.
 
 ### End-to-end priorities
 
@@ -637,7 +645,8 @@ A deployment is not complete until:
 - `APP_ENV=production` and every required backend variable is set (the API refuses to start otherwise);
 - the SPA build has `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and, for a separate API origin, `VITE_API_BASE_URL`;
 - the CSP allows the API origin in `connect-src` and `img-src` (`netlify.toml`), and the backend `CORS_ORIGINS` and `FRONTEND_ORIGINS` list the static site origin;
-- Supabase Auth redirect URLs include the deployed origin;
+- the backend `PUBLIC_APP_URL` is the SPA URL including its base path (QR codes encode `{PUBLIC_APP_URL}/c/{slug}`);
+- Supabase Auth redirect URLs include the deployed origin and base path;
 - the Stripe webhook points at `/api/webhook/stripe` and matches `STRIPE_WEBHOOK_SECRET`;
 - public-card sharing works anonymously;
 - authenticated flows work and the API returns `401` without a token;
@@ -774,7 +783,8 @@ There is no `.env.example`. The backend loads `backend/.env` when present; real 
 | `VITE_SUPABASE_URL` | Yes | Supabase project URL (authentication) |
 | `VITE_SUPABASE_ANON_KEY` | Yes | Supabase public/anon key |
 | `VITE_API_BASE_URL` | No | Origin of the API, no trailing `/api`; empty means same-origin `/api` |
-| `VITE_PUBLIC_APP_URL` | No | Canonical origin for share URLs and QR codes (`src/lib/wallet.ts`, `src/pages/CardsPage.tsx`) |
+| `VITE_PUBLIC_APP_URL` | No | Canonical origin for share URLs and QR codes in legacy code (`src/lib/wallet.ts`, `src/pages/CardsPage.tsx`) |
+| `VITE_STRIPE_TEST_MODE` | No | `true` shows the Stripe test-card hint on checkout outside development (`src/pages/Billing.tsx`) |
 | `VITE_PAYPAL_CLIENT_ID`, `VITE_PAYPAL_ENVIRONMENT`, `VITE_STRIPE_PUBLISHABLE_KEY` | No | Read only by deprecated components |
 
 For a separate API origin, add it to both `connect-src` and `img-src` in the `netlify.toml` CSP, and list the static site origin in the backend `CORS_ORIGINS` and `FRONTEND_ORIGINS`.
@@ -786,9 +796,10 @@ For a separate API origin, add it to both `connect-src` and `img-src` in the `ne
 | `APP_ENV` | No | `lib/settings.py` | `production` or `development` (default). Any other value refuses to start |
 | `MONGO_URL` | Yes | `lib/db.py` | MongoDB connection string |
 | `DB_NAME` | Yes | `lib/db.py` | Database name |
-| `JWT_SECRET` | Production | `lib/settings.py` | Signs the legacy session cookie. Development default `digicon-dev-secret` is refused in production |
+| `JWT_SECRET` | Production | `lib/settings.py` | Signs the development-only legacy session cookie. Unset in development: random per process (`secrets.token_hex(32)`, logged as a warning). The old public value `digicon-dev-secret` is refused in production |
 | `CORS_ORIGINS` | Production | `lib/settings.py` | Comma-separated origins; development default `*`, refused in production |
 | `FRONTEND_ORIGINS` | No | `lib/settings.py` | Frontend origins. Falls back to `CORS_ORIGINS` minus `*`, then `http://localhost:3000` in development; required non-empty and wildcard-free in production |
+| `PUBLIC_APP_URL` | Production | `lib/settings.py` | SPA origin plus base path, trailing `/` stripped (e.g. `https://example.github.io/digicon`). QR codes encode `{PUBLIC_APP_URL}/c/{slug}`. Development default `http://localhost:3000`; required and `https://` in production |
 | `SUPABASE_URL` | Production | `lib/settings.py` | Validates bearer tokens |
 | `SUPABASE_ANON_KEY` | Production | `lib/settings.py` | Validates bearer tokens |
 | `STRIPE_API_KEY` | For payments | `routers/payments.py` | Checkout returns `503` without it |
@@ -816,7 +827,7 @@ Known gaps on this branch, stated as facts about the code.
 - The scope of the Eco feature and a consent checkbox on public-card contact capture (Philippine Data Privacy Act) are undecided product items.
 - Stale-tab chunk errors after a deploy show the error screen with Reload; there is no automatic self-heal yet.
 - The blog UI still reads and writes the Supabase `blog_posts` table directly rather than the API `/api/posts` routes.
-- CI (`verify.yml`) does not run vitest or the backend pytest suite.
+- Cross-origin QR download: with a separate API origin, the `download` attribute on the "Download QR image" link (`src/pages/WalletExport.tsx`) is ignored by browsers, so the PNG opens in a new tab instead of downloading.
 - `scripts/check-repo-complete.sh` lists `docs/stripe-setup.md`, which does not exist in the repository.
 
 ---
