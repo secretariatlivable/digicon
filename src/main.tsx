@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import { AuthProvider } from "@/lib/auth";
+import { A11yProvider } from "@/lib/a11y";
 import "./index.css";
 
 const queryClient = new QueryClient();
@@ -55,13 +56,16 @@ if (!rootEl) throw new Error("Root element #root not found");
 createRoot(rootEl!).render(
   <StrictMode>
     <RootErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
-          <AuthProvider> {/* WRAPPED APP */}
-            <App />
-          </AuthProvider>
-        </BrowserRouter>
-      </QueryClientProvider>
+      {/* Visitor accessibility preferences (useA11y): AuthPage, AmbientVideo, AccessibilityTools. */}
+      <A11yProvider>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </BrowserRouter>
+        </QueryClientProvider>
+      </A11yProvider>
     </RootErrorBoundary>
   </StrictMode>,
 );
