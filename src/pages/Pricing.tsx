@@ -20,13 +20,16 @@ const FREE_FEATURES = [
   "QR code sharing",
   "Shareable card URL",
   "Contact capture",
-  "Basic analytics",
 ] as const;
 
 const PAID_FEATURES = [
   "Everything in Free",
-  "No card or edit limits",
-  "Apple and Google Wallet export",
+  "More than 2 cards, with no cap",
+  "Analytics",
+  "Data export",
+  "Wallet pass export",
+  "Landing page and installable app",
+  "Relationship Workspace pipeline",
 ] as const;
 
 /**
