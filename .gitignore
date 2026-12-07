@@ -43,3 +43,6 @@ coverage/
 # Local worktrees and agent scratch
 .worktrees/
 .superpowers/
+
+__pycache__/
+*.pyc
