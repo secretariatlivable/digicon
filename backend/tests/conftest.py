@@ -15,6 +15,8 @@ os.environ["STRIPE_WEBHOOK_SECRET"] = "whsec_test"
 os.environ["SUPABASE_URL"] = ""
 os.environ["SUPABASE_ANON_KEY"] = ""
 
+import importlib  # noqa: E402
+
 import jwt  # noqa: E402
 import httpx  # noqa: E402
 import pytest  # noqa: E402
@@ -58,3 +60,28 @@ def auth_headers(db):
         return {"Cookie": f"{COOKIE}={token}"}
 
     return _make
+
+
+@pytest.fixture
+def reload_settings(monkeypatch):
+    """Reload lib.settings under patched env; restore the original module state afterwards."""
+
+    def _reload(**env):
+        for key, value in env.items():
+            monkeypatch.setenv(key, value)
+        return importlib.reload(settings)
+
+    yield _reload
+    monkeypatch.undo()
+    importlib.reload(settings)
+
+
+PRODUCTION_ENV = {
+    "APP_ENV": "production",
+    "JWT_SECRET": "a-real-production-secret-0123456789",
+    "CORS_ORIGINS": "https://app.example.com",
+    "FRONTEND_ORIGINS": "https://app.example.com",
+    "SUPABASE_URL": "https://x.supabase.co",
+    "SUPABASE_ANON_KEY": "anon",
+    "PUBLIC_APP_URL": "https://app.example.com",
+}

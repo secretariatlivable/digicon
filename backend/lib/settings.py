@@ -3,6 +3,7 @@
 
 import logging
 import os
+import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,6 +14,8 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 
 logger = logging.getLogger(__name__)
 
+# Former public development default. Still rejected in production and warned about in
+# development, but never used as a fallback any more.
 DEV_JWT_SECRET = "digicon-dev-secret"
 
 APP_ENV: str = os.environ.get("APP_ENV", "development").strip().lower() or "development"
@@ -20,7 +23,11 @@ if APP_ENV not in ("production", "development"):
     raise RuntimeError(f"APP_ENV must be 'production' or 'development', got {APP_ENV!r}")
 IS_PRODUCTION: bool = APP_ENV == "production"
 
-JWT_SECRET: str = os.environ.get("JWT_SECRET", "" if IS_PRODUCTION else DEV_JWT_SECRET)
+_jwt_env = os.environ.get("JWT_SECRET", "").strip()
+# Development without JWT_SECRET: a random per-process secret, so legacy dev cookies can never
+# be forged from a value published in the repo (they simply stop working across restarts).
+JWT_SECRET_GENERATED: bool = not _jwt_env and not IS_PRODUCTION
+JWT_SECRET: str = _jwt_env or (secrets.token_hex(32) if JWT_SECRET_GENERATED else "")
 
 _cors_raw = os.environ.get("CORS_ORIGINS", "" if IS_PRODUCTION else "*")
 CORS_ORIGINS: list[str] = [o.strip() for o in _cors_raw.split(",") if o.strip()]
@@ -37,6 +44,13 @@ else:
     FRONTEND_ORIGINS = [o for o in _origins(_cors_raw) if o != "*"]
     if not FRONTEND_ORIGINS and not IS_PRODUCTION:
         FRONTEND_ORIGINS = ["http://localhost:3000"]
+
+# Where the SPA is served (origin + deploy base path, e.g. https://example.github.io/digicon).
+# Public links that leave the API — the QR code target — are built from this, never from the
+# API's own host.
+PUBLIC_APP_URL: str = os.environ.get(
+    "PUBLIC_APP_URL", "" if IS_PRODUCTION else "http://localhost:3000"
+).strip().rstrip("/")
 
 SUPABASE_URL: str = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_ANON_KEY: str = os.environ.get("SUPABASE_ANON_KEY", "")
@@ -59,6 +73,10 @@ def validate_settings() -> None:
         problems.append("FRONTEND_ORIGINS is required")
     elif "*" in FRONTEND_ORIGINS:
         problems.append("FRONTEND_ORIGINS must not contain '*'")
+    if not PUBLIC_APP_URL:
+        problems.append("PUBLIC_APP_URL is required")
+    elif not PUBLIC_APP_URL.startswith("https://"):
+        problems.append("PUBLIC_APP_URL must be an https:// URL")
     if not SUPABASE_URL:
         problems.append("SUPABASE_URL is required")
     if not SUPABASE_ANON_KEY:
@@ -69,7 +87,12 @@ def validate_settings() -> None:
 
 def log_insecure_defaults() -> None:
     """Warn at startup (development) about settings that must never reach production."""
-    if JWT_SECRET == DEV_JWT_SECRET:
-        logger.warning("JWT_SECRET is the development default; set a real secret before deploying.")
+    if JWT_SECRET_GENERATED:
+        logger.warning(
+            "JWT_SECRET is not set; using a random per-process development secret. "
+            "Set a real secret before deploying."
+        )
+    elif JWT_SECRET == DEV_JWT_SECRET:
+        logger.warning("JWT_SECRET is the old public development default; set a real secret.")
     if "*" in CORS_ORIGINS:
         logger.warning("CORS_ORIGINS contains '*'; set explicit origins before deploying.")

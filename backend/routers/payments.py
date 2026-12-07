@@ -1,6 +1,8 @@
 import logging
 import os
+import re
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -46,6 +48,33 @@ def _api_key() -> str:
     return api_key
 
 
+_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9._~-]+$")
+
+
+def _return_base(origin_url: str) -> str:
+    """Validate the SPA's origin_url and return "<scheme>://<host>[/<base path>]".
+
+    Only scheme + host are checked against FRONTEND_ORIGINS; the path is the SPA's deploy
+    base path (e.g. /digicon on GitHub Pages) and is kept, normalized, so Stripe returns the
+    user to the right place. Queries, fragments, credentials and dot-segments are rejected.
+    """
+    try:
+        parts = urlsplit(origin_url.strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Unsupported origin")
+    if parts.scheme not in ("http", "https") or not parts.netloc or "@" in parts.netloc:
+        raise HTTPException(status_code=400, detail="Unsupported origin")
+    if parts.query or parts.fragment:
+        raise HTTPException(status_code=400, detail="Unsupported origin")
+    origin = f"{parts.scheme}://{parts.netloc}".lower()
+    if origin not in [o.lower() for o in settings.FRONTEND_ORIGINS]:
+        raise HTTPException(status_code=400, detail="Unsupported origin")
+    segments = [seg for seg in parts.path.split("/") if seg]
+    if any(seg in (".", "..") or not _PATH_SEGMENT.match(seg) for seg in segments):
+        raise HTTPException(status_code=400, detail="Unsupported origin")
+    return origin + "".join(f"/{seg}" for seg in segments)
+
+
 @router.get("/plans")
 async def plans():
     return [
@@ -60,9 +89,7 @@ async def create_checkout(body: CheckoutRequest, user: dict = Depends(current_us
     if not plan:
         raise HTTPException(status_code=400, detail="Unknown plan")
 
-    origin = body.origin_url.strip().rstrip("/")
-    if origin not in settings.FRONTEND_ORIGINS:
-        raise HTTPException(status_code=400, detail="Unsupported origin")
+    origin = _return_base(body.origin_url)
 
     api_key = _api_key()
     try:
@@ -70,6 +97,9 @@ async def create_checkout(body: CheckoutRequest, user: dict = Depends(current_us
             lambda: stripe.checkout.Session.create(
                 api_key=api_key,
                 mode="payment",
+                # Cards settle synchronously. Delayed methods would also be granted via
+                # checkout.session.async_payment_succeeded below, but are not offered.
+                payment_method_types=["card"],
                 line_items=[
                     {
                         "quantity": 1,
@@ -140,6 +170,9 @@ async def payment_status(session_id: str, user: dict = Depends(current_user)):
 
 webhook_router = APIRouter(tags=["payments"])
 
+# Both carry the Checkout Session; the grant still requires payment_status == "paid".
+GRANTING_EVENTS = ("checkout.session.completed", "checkout.session.async_payment_succeeded")
+
 
 @webhook_router.post("/webhook/stripe")
 async def stripe_webhook(request: Request):
@@ -154,7 +187,7 @@ async def stripe_webhook(request: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid webhook signature")
 
-    if event["type"] == "checkout.session.completed":
+    if event["type"] in GRANTING_EVENTS:
         obj = event["data"]["object"]
         session_id = obj["id"] if "id" in obj else None
         paid = ("payment_status" in obj) and obj["payment_status"] == "paid"

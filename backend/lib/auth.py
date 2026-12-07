@@ -99,9 +99,18 @@ async def _supabase_user(access_token: str) -> Optional[dict[str, Any]]:
     return user
 
 
+def legacy_auth_enabled() -> bool:
+    """Legacy email/password + cookie sessions exist only for local development.
+
+    Everywhere else Supabase Auth is the only way in: the legacy endpoints 404 and the
+    legacy cookie is ignored.
+    """
+    return settings.APP_ENV == "development"
+
+
 async def optional_user(request: Request) -> Optional[dict[str, Any]]:
-    # Legacy cookie support remains for existing backend-only sessions.
-    token = request.cookies.get(COOKIE)
+    # Legacy cookie sessions: development only (see legacy_auth_enabled).
+    token = request.cookies.get(COOKIE) if legacy_auth_enabled() else None
     if token:
         try:
             payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[ALGO])

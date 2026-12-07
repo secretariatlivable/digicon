@@ -1,23 +1,6 @@
-import importlib
 import logging
 
 import pytest
-
-from lib import settings
-
-
-@pytest.fixture
-def reload_settings(monkeypatch):
-    """Reload lib.settings under patched env; restore the original module state afterwards."""
-
-    def _reload(**env):
-        for key, value in env.items():
-            monkeypatch.setenv(key, value)
-        return importlib.reload(settings)
-
-    yield _reload
-    monkeypatch.undo()
-    importlib.reload(settings)
 
 
 def test_validate_settings_rejects_default_secret_in_production(reload_settings):
