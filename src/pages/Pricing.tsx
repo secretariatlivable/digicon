@@ -1,32 +1,33 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Check, ShieldCheck, Sparkles } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import { PublicLayout } from "@/components/layout/Layouts";
 import { SectionHeading } from "@/components/kit";
-import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 import { UpgradeRequiredDialog } from "@/components/UpgradeRequiredDialog";
 import { buttonVariants } from "@/components/ui/button";
-// This is the Supabase-authenticated session (subscriptions table, RLS,
-// active_plan_for()) — the billing source of truth the two migrations below
-// establish. It is deliberately NOT `@/lib/session`, the older
-// FastAPI/Mongo-backed hook: that stack has no `subscriptions` row and no
-// concept of "starter" / "growth" / "enterprise".
+// Session comes from Supabase Auth; the plan itself (isPaid) is derived from the
+// FastAPI account, which is also where the paid plans below are priced.
 import { useAuth } from "@/lib/auth";
+import { apiGet } from "@/lib/api";
+import { formatPlanPrice, type PlanOption } from "@/lib/pricing";
+import { STARTUP_MAX_CARDS } from "@/lib/entitlements";
 import { cn } from "@/lib/utils";
-import { DIGICON_PAYPAL_PLANS, type DigiConPlanId } from "@/config/paypalPlans";
-import { isStripePlanId, STRIPE_PLAN_PRICE_USD } from "@/config/stripePlans";
+import type { DigiConPlanId } from "@/config/paypalPlans";
 
-// Ordered by DIGICON_PAYPAL_PLANS' own key order: startup, starter, growth,
-// enterprise. Feature copy comes from that config; the USD price label comes
-// from STRIPE_PLAN_PRICE_USD so this page matches what Stripe checkout charges.
-const PLANS = Object.values(DIGICON_PAYPAL_PLANS);
+const FREE_FEATURES = [
+  `${STARTUP_MAX_CARDS} digital business cards`,
+  "QR code sharing",
+  "Shareable card URL",
+  "Contact capture",
+  "Basic analytics",
+] as const;
 
-/** USD label for a plan; free/custom plans keep their own label. */
-function planPriceLabel(id: DigiConPlanId, fallback: string): string {
-  if (!isStripePlanId(id)) return fallback;
-  const usd = STRIPE_PLAN_PRICE_USD[id];
-  return usd === null ? fallback : `US$${usd} / month`;
-}
+const PAID_FEATURES = [
+  "Everything in Free",
+  "No card or edit limits",
+  "Apple and Google Wallet export",
+] as const;
 
 /**
  * A gated feature (see src/lib/entitlements.ts) can send a visitor here with
@@ -41,7 +42,11 @@ interface UpgradeRedirectState {
 }
 
 export default function Pricing() {
-  const { session, plan: currentPlan, isActiveSubscription } = useAuth();
+  const { session, isPaid } = useAuth();
+  const plans = useQuery({
+    queryKey: ["plans"],
+    queryFn: () => apiGet<PlanOption[]>("/payments/plans"),
+  });
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -70,100 +75,62 @@ export default function Pricing() {
           </p>
         </div>
 
+        {isPaid && (
+          <p className="mt-6 flex items-center justify-center gap-1 text-sm font-semibold text-sky">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            You are on DigiCon Pro.
+          </p>
+        )}
+
         <div
-          className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-4"
+          className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
           data-testid="pricing-plans"
         >
-          {PLANS.map((plan) => {
-            const isFreePlan = plan.id === "startup";
-            const isCurrentPlan = isActiveSubscription && currentPlan === plan.id;
+          <PlanCard
+            testId="plan-startup"
+            name="Startup"
+            price="Free"
+            description="Get started with digital cards and essential sharing tools."
+            features={FREE_FEATURES}
+          >
+            <Link
+              to={session ? "/dashboard" : "/signup"}
+              className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+              data-testid="plan-startup-cta"
+            >
+              {session ? "Go to dashboard" : "Start free"}
+            </Link>
+          </PlanCard>
 
-            return (
-              <div
-                key={plan.id}
-                className={cn(
-                  "relative flex flex-col rounded-2xl p-6",
-                  plan.highlight ? "metal-edge" : "glass",
-                )}
-                data-testid={`plan-${plan.id}`}
+          {plans.isLoading && (
+            <p className="dense text-sm text-muted-foreground" data-testid="plans-loading">
+              Loading plans…
+            </p>
+          )}
+          {plans.isError && (
+            <p className="dense text-sm text-destructive" role="alert" data-testid="plans-error">
+              We could not load paid plans right now. Please refresh and try again.
+            </p>
+          )}
+          {plans.data?.map((plan) => (
+            <PlanCard
+              key={plan.id}
+              testId={`plan-${plan.id}`}
+              name={plan.label}
+              price={formatPlanPrice(plan)}
+              description="Paid plan, billed in US dollars."
+              features={PAID_FEATURES}
+              highlight
+            >
+              <Link
+                to={session ? "/billing" : "/signup"}
+                className={cn(buttonVariants(), "w-full")}
+                data-testid={`plan-${plan.id}-cta`}
               >
-                {plan.highlight && (
-                  <span className="absolute -top-3 left-6 inline-flex items-center gap-1 rounded-full bg-gold px-3 py-1 text-xs font-bold text-[#1a1200]">
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    Most popular
-                  </span>
-                )}
-
-                {isCurrentPlan && (
-                  <span className="absolute -top-3 right-6 inline-flex items-center gap-1 rounded-full border border-sky/60 bg-sky/10 px-3 py-1 text-xs font-semibold text-sky">
-                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                    Current plan
-                  </span>
-                )}
-
-                <p className="label-caps">{plan.name}</p>
-                <p
-                  className={cn(
-                    "metric mt-1 text-3xl",
-                    plan.highlight && "gold-text",
-                  )}
-                >
-                  {planPriceLabel(plan.id, plan.priceLabel)}
-                </p>
-                <p className="dense mt-1 text-sm text-muted-foreground">
-                  {plan.description}
-                </p>
-
-                <ul className="dense mt-5 flex-1 space-y-2 text-sm" data-testid={`plan-${plan.id}-features`}>
-                  {plan.features.map((feature) => (
-                    <li key={feature} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-6 space-y-2">
-                  {isFreePlan ? (
-                    <Link
-                      to={session ? "/dashboard" : "/signup"}
-                      className={cn(buttonVariants({ variant: "outline" }), "w-full")}
-                      data-testid={`plan-${plan.id}-cta`}
-                    >
-                      {session ? "Go to dashboard" : "Start free"}
-                    </Link>
-                  ) : isCurrentPlan ? (
-                    <Link
-                      to="/settings"
-                      className={cn(buttonVariants({ variant: "outline" }), "w-full")}
-                      data-testid={`plan-${plan.id}-manage`}
-                    >
-                      Manage subscription
-                    </Link>
-                  ) : (
-                    <>
-                      {plan.selfServe && isStripePlanId(plan.id) && (
-                        <StripeCheckoutButton
-                          planId={plan.id}
-                          className="w-full"
-                        />
-                      )}
-
-                      {!plan.selfServe && (
-                        <a
-                          href="mailto:sales@digicon.ph"
-                          className={cn(buttonVariants({ variant: "outline" }), "w-full")}
-                          data-testid={`plan-${plan.id}-contact-sales`}
-                        >
-                          Talk to sales
-                        </a>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                {isPaid ? "Manage billing" : session ? "Upgrade" : "Sign up to upgrade"}
+              </Link>
+            </PlanCard>
+          ))}
         </div>
 
         <section
@@ -179,11 +146,8 @@ export default function Pricing() {
             id="pricing-security-title"
             className="dense mx-auto max-w-2xl text-sm text-muted-foreground"
           >
-            All prices are in US dollars and payments are processed securely by Stripe. DigiCon only
-            grants a paid plan after Stripe's webhook is verified server-side — the plan shown above
-            updates from the same{" "}
-            <code className="dense rounded bg-secondary/40 px-1 py-0.5 text-xs">subscriptions</code>{" "}
-            table those webhooks write to, never from anything the browser reports on its own.
+            All prices are in US dollars. DigiCon only grants a paid plan after the payment is
+            confirmed server-side, never from anything the browser reports on its own.
           </p>
         </section>
       </div>
@@ -199,5 +163,43 @@ export default function Pricing() {
         suggestedPlan={upgradeContext?.suggestedPlan}
       />
     </PublicLayout>
+  );
+}
+
+function PlanCard({
+  testId,
+  name,
+  price,
+  description,
+  features,
+  highlight,
+  children,
+}: {
+  testId: string;
+  name: string;
+  price: string;
+  description: string;
+  features: readonly string[];
+  highlight?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn("relative flex flex-col rounded-2xl p-6", highlight ? "metal-edge" : "glass")}
+      data-testid={testId}
+    >
+      <p className="label-caps">{name}</p>
+      <p className={cn("metric mt-1 text-3xl", highlight && "gold-text")}>{price}</p>
+      <p className="dense mt-1 text-sm text-muted-foreground">{description}</p>
+      <ul className="dense mt-5 flex-1 space-y-2 text-sm" data-testid={`${testId}-features`}>
+        {features.map((feature) => (
+          <li key={feature} className="flex items-start gap-2">
+            <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+            <span>{feature}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-6 space-y-2">{children}</div>
+    </div>
   );
 }
