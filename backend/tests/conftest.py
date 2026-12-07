@@ -6,9 +6,13 @@ import types
 # Must be set before lib.db / lib.settings are imported.
 os.environ["MONGO_URL"] = "mongodb://localhost:27017"
 os.environ["DB_NAME"] = "digicon_test"
-os.environ["JWT_SECRET"] = "test-secret"
-os.environ.pop("APP_ENV", None)
-os.environ.pop("CORS_ORIGINS", None)
+os.environ["JWT_SECRET"] = "test-secret-0123456789-abcdefghijklmnop"  # >= 32 bytes
+# lib.settings loads backend/.env without overriding existing vars, so pin these explicitly
+# to keep the suite independent of a developer's local .env.
+os.environ["APP_ENV"] = "development"
+os.environ["CORS_ORIGINS"] = "*"
+os.environ["SUPABASE_URL"] = ""
+os.environ["SUPABASE_ANON_KEY"] = ""
 
 # TEMP: removed in Task 3
 _pkg = types.ModuleType("emergentintegrations")

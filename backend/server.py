@@ -18,6 +18,7 @@ from lib.db import client
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings.validate_settings()
+    settings.log_insecure_defaults()
     yield
     client.close()
 

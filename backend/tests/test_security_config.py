@@ -1,4 +1,5 @@
 import importlib
+import logging
 
 import pytest
 
@@ -57,3 +58,38 @@ async def test_free_user_can_create_second_card_but_not_third(client, auth_heade
         resp = await client.post("/api/cards", json={"name": f"Free User {i}", "label": f"Card {i}"}, headers=headers)
         statuses.append(resp.status_code)
     assert statuses == [200, 200, 402]
+
+
+def test_invalid_app_env_fails_closed(reload_settings):
+    with pytest.raises(RuntimeError, match="APP_ENV"):
+        reload_settings(APP_ENV="prod")
+
+
+def test_settings_load_dotenv_before_reading_env(reload_settings, monkeypatch, tmp_path):
+    """APP_ENV set only in backend/.env must still make IS_PRODUCTION true (seed.py guard)."""
+    import dotenv
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("APP_ENV=production\n")
+    real_load = dotenv.load_dotenv
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: real_load(env_file))
+    monkeypatch.delenv("APP_ENV")
+    mod = reload_settings()
+    assert mod.IS_PRODUCTION is True
+
+
+async def test_startup_warns_about_insecure_dev_defaults(client, caplog):
+    import server
+
+    with caplog.at_level(logging.WARNING, logger="lib.settings"):
+        async with server.app.router.lifespan_context(server.app):
+            pass
+    text = caplog.text
+    assert "CORS_ORIGINS" in text
+
+
+def test_dev_default_secret_warns(reload_settings, caplog):
+    mod = reload_settings(JWT_SECRET="digicon-dev-secret")
+    with caplog.at_level(logging.WARNING, logger="lib.settings"):
+        mod.log_insecure_defaults()
+    assert "JWT_SECRET" in caplog.text

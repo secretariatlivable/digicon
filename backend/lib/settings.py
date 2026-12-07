@@ -1,11 +1,23 @@
 """Environment-driven settings. Safe to import in development with nothing set;
 `validate_settings()` enforces the production requirements (call it at startup)."""
 
+import logging
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load backend/.env before reading anything, so every entry point (server, seed, scripts)
+# sees the same environment. Real environment variables win over the file.
+load_dotenv(Path(__file__).parent.parent / ".env")
+
+logger = logging.getLogger(__name__)
 
 DEV_JWT_SECRET = "digicon-dev-secret"
 
 APP_ENV: str = os.environ.get("APP_ENV", "development").strip().lower() or "development"
+if APP_ENV not in ("production", "development"):
+    raise RuntimeError(f"APP_ENV must be 'production' or 'development', got {APP_ENV!r}")
 IS_PRODUCTION: bool = APP_ENV == "production"
 
 JWT_SECRET: str = os.environ.get("JWT_SECRET", "" if IS_PRODUCTION else DEV_JWT_SECRET)
@@ -37,3 +49,11 @@ def validate_settings() -> None:
         problems.append("SUPABASE_ANON_KEY is required")
     if problems:
         raise RuntimeError("Invalid production configuration: " + "; ".join(problems))
+
+
+def log_insecure_defaults() -> None:
+    """Warn at startup (development) about settings that must never reach production."""
+    if JWT_SECRET == DEV_JWT_SECRET:
+        logger.warning("JWT_SECRET is the development default; set a real secret before deploying.")
+    if "*" in CORS_ORIGINS:
+        logger.warning("CORS_ORIGINS contains '*'; set explicit origins before deploying.")
