@@ -71,3 +71,31 @@ export function toAccountState(me: MeResponse | null): AccountState {
     isAdmin,
   };
 }
+
+export type GuardState = {
+  loading: boolean;
+  hasSession: boolean;
+  hasUser: boolean;
+  accountError: boolean;
+  /** True when the user has not finished onboarding and is not on /onboarding. */
+  needsOnboarding?: boolean;
+  adminOnly?: boolean;
+  isAdmin?: boolean;
+};
+
+export type GuardDecision =
+  | "loading"
+  | "login"
+  | "degraded"
+  | "onboarding"
+  | "forbidden"
+  | "allow";
+
+/** Pure decision for the Protected route wrapper. */
+export function guardDecision(s: GuardState): GuardDecision {
+  if (s.loading) return "loading";
+  if (!s.hasUser) return s.hasSession && s.accountError ? "degraded" : "login";
+  if (s.needsOnboarding) return "onboarding";
+  if (s.adminOnly && !s.isAdmin) return "forbidden";
+  return "allow";
+}

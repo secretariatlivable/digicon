@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { toAccountState, type MeResponse } from "@/lib/account";
+import { guardDecision, toAccountState, type MeResponse } from "@/lib/account";
 
 const base: MeResponse = {
   id: "u1",
@@ -54,5 +54,33 @@ describe("toAccountState", () => {
     const s = toAccountState({ ...base, role: "admin" });
     expect(s.isAdmin).toBe(false);
     expect(s.user?.role).toBe("user");
+  });
+});
+
+describe("guardDecision", () => {
+  const ok = { loading: false, hasSession: true, hasUser: true, accountError: false };
+
+  it("session without user and accountError is degraded, not a redirect", () => {
+    expect(
+      guardDecision({ loading: false, hasSession: true, hasUser: false, accountError: true }),
+    ).toBe("degraded");
+  });
+  it("no session goes to login", () => {
+    expect(
+      guardDecision({ loading: false, hasSession: false, hasUser: false, accountError: false }),
+    ).toBe("login");
+  });
+  it("loading wins", () => {
+    expect(guardDecision({ ...ok, loading: true })).toBe("loading");
+  });
+  it("session and user is allowed", () => {
+    expect(guardDecision(ok)).toBe("allow");
+  });
+  it("adminOnly with a non-admin is forbidden; admin is allowed", () => {
+    expect(guardDecision({ ...ok, adminOnly: true, isAdmin: false })).toBe("forbidden");
+    expect(guardDecision({ ...ok, adminOnly: true, isAdmin: true })).toBe("allow");
+  });
+  it("not onboarded redirects to onboarding before the admin check", () => {
+    expect(guardDecision({ ...ok, needsOnboarding: true, adminOnly: true })).toBe("onboarding");
   });
 });

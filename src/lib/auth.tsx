@@ -56,6 +56,8 @@ export type AuthContextType = {
   isPaid: boolean;
   isAdmin: boolean;
   loading: boolean;
+  /** True when a session exists but the last /auth/me attempt failed. */
+  accountError: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (
     email: string,
@@ -77,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // User id the account state was last resolved for ("" = signed out), so
   // `loading` stays true between a session change and its /auth/me settling.
   const [resolvedFor, setResolvedFor] = useState<string | null>(null);
+  const [accountError, setAccountError] = useState(false);
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -111,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!userId) {
       setAccount(toAccountState(null));
+      setAccountError(false);
       setResolvedFor("");
       return;
     }
@@ -119,10 +123,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await apiGet<MeResponse>("/auth/me");
       if (ticket !== requestId.current) return;
       setAccount(toAccountState(me));
+      setAccountError(false);
     } catch (cause) {
       if (ticket !== requestId.current) return;
       console.error("[DigiCon] Account load failed:", cause);
       setAccount(toAccountState(null));
+      setAccountError(true);
     } finally {
       if (ticket === requestId.current) setResolvedFor(userId);
     }
@@ -179,6 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
     requestId.current++;
     setAccount(toAccountState(null));
+    setAccountError(false);
     setResolvedFor("");
     setSession(null);
   }, []);
@@ -197,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isActiveSubscription: account.isActiveSubscription,
       isPaid: account.isPaid,
       isAdmin: account.isAdmin,
+      accountError: Boolean(session) && accountError,
       loading: !sessionResolved || resolvedFor !== (session?.user?.id ?? ""),
       signIn,
       signUp,
@@ -209,6 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       account,
       sessionResolved,
       resolvedFor,
+      accountError,
       signIn,
       signUp,
       sendPasswordReset,
@@ -226,33 +235,29 @@ export function useAuth(): AuthContextType {
   return ctx;
 }
 
+const LANGUAGE_KEY = "digicon.language";
+
+function readStoredLanguage(): Language {
+  try {
+    const stored = window.localStorage.getItem(LANGUAGE_KEY);
+    if (stored === "en" || stored === "fil") return stored as Language;
+  } catch {
+    // Storage can be unavailable (private mode); fall back to the default.
+  }
+  return "en";
+}
+
 export function useLanguage(): [Language, (next: Language) => void] {
-  const { profile, refreshProfile } = useAuth();
-  const [localLang, setLocalLang] = useState<Language>("en");
+  const [lang, setLangState] = useState<Language>(readStoredLanguage);
 
-  useEffect(() => {
-    if (profile?.language) setLocalLang(profile.language as Language);
-  }, [profile?.language]);
+  const setLang = useCallback((next: Language) => {
+    setLangState(next);
+    try {
+      window.localStorage.setItem(LANGUAGE_KEY, next);
+    } catch {
+      // Preference stays in memory for this page load.
+    }
+  }, []);
 
-  const setLang = useCallback(
-    (next: Language) => {
-      setLocalLang(next);
-      if (!profile) return;
-
-      void supabase
-        .from("profiles")
-        .update({ language: next, updated_at: new Date().toISOString() })
-        .eq("id", profile.id)
-        .then(({ error }) => {
-          if (error) {
-            console.error("[DigiCon] Language preference not saved:", error);
-            return;
-          }
-          void refreshProfile();
-        });
-    },
-    [profile, refreshProfile],
-  );
-
-  return [localLang, setLang];
+  return [lang, setLang];
 }
