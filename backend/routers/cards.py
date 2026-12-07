@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from lib.auth import current_user, is_paid, require_feature
+from lib.auth import FREE_LIMITS, current_user, is_paid, require_feature
 from lib.db import db
 from routers.auth import unique_slug
 
@@ -82,8 +82,9 @@ async def list_cards(user: dict = Depends(current_user)):
 @router.post("/cards", response_model=Card)
 async def create_card(body: CardBase, user: dict = Depends(current_user)):
     count = await db.cards.count_documents({"user_id": user["id"]})
-    if count >= 1 and not is_paid(user):
-        raise HTTPException(status_code=402, detail="Free plan includes 1 card. Upgrade to add more.")
+    limit = FREE_LIMITS["cards"]
+    if count >= limit and not is_paid(user):
+        raise HTTPException(status_code=402, detail=f"Free plan includes {limit} cards. Upgrade to add more.")
     doc = body.model_dump()
     doc.update(
         {

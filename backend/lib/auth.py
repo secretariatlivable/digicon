@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -9,15 +8,13 @@ import httpx
 import jwt
 from fastapi import Depends, HTTPException, Request, Response
 
+from lib import settings
 from lib.db import db
 
-SECRET = os.environ.get("JWT_SECRET", "digicon-dev-secret")
 COOKIE = "digicon_session"
 ALGO = "HS256"
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
-SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
 
-FREE_LIMITS = {"cards": 1}
+FREE_LIMITS = {"cards": 2}
 PAID_FEATURES = {"analytics", "export", "wallet", "landing_pwa", "crm_pipeline", "multi_card"}
 
 
@@ -37,10 +34,10 @@ def verify_password(password: str, stored: str) -> bool:
 
 def set_session_cookie(response: Response, user_id: str) -> None:
     token = jwt.encode(
-        {"sub": user_id, "exp": datetime.now(timezone.utc) + timedelta(days=30)}, SECRET, algorithm=ALGO
+        {"sub": user_id, "exp": datetime.now(timezone.utc) + timedelta(days=30)}, settings.JWT_SECRET, algorithm=ALGO
     )
     response.set_cookie(
-        COOKIE, token, httponly=True, samesite="lax", secure=False, max_age=60 * 60 * 24 * 30, path="/"
+        COOKIE, token, httponly=True, samesite="lax", secure=settings.IS_PRODUCTION, max_age=60 * 60 * 24 * 30, path="/"
     )
 
 
@@ -54,15 +51,15 @@ async def _supabase_user(access_token: str) -> Optional[dict[str, Any]]:
     This avoids making assumptions about the project's JWT signing algorithm or
     signing-key rotation. The access token is never decoded or trusted locally.
     """
-    if not SUPABASE_URL or not SUPABASE_ANON_KEY:
+    if not settings.SUPABASE_URL or not settings.SUPABASE_ANON_KEY:
         return None
 
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             response = await client.get(
-                f"{SUPABASE_URL}/auth/v1/user",
+                f"{settings.SUPABASE_URL}/auth/v1/user",
                 headers={
-                    "apikey": SUPABASE_ANON_KEY,
+                    "apikey": settings.SUPABASE_ANON_KEY,
                     "Authorization": f"Bearer {access_token}",
                 },
             )
@@ -107,7 +104,7 @@ async def optional_user(request: Request) -> Optional[dict[str, Any]]:
     token = request.cookies.get(COOKIE)
     if token:
         try:
-            payload = jwt.decode(token, SECRET, algorithms=[ALGO])
+            payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[ALGO])
             user = await db.users.find_one({"id": payload.get("sub")})
             if user:
                 return user
