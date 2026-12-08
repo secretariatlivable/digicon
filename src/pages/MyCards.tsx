@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { apiDelete, apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { STARTUP_MAX_CARDS } from "@/lib/entitlements";
 import { cn } from "@/lib/utils";
 import type { DigitalCard } from "@/types";
 
@@ -25,7 +26,7 @@ export default function MyCards() {
     onError: () => toast.error("Couldn't delete that card"),
   });
 
-  const atFreeLimit = !isPaid && (cards.data?.length ?? 0) >= 1;
+  const atFreeLimit = !isPaid && (cards.data?.length ?? 0) >= STARTUP_MAX_CARDS;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Cookie, X } from "lucide-react";
+import { readStorage, writeStorage } from "@/lib/storage";
 
 const COOKIE_CONSENT_STORAGE_KEY = "digicon-cookie-consent";
 
@@ -10,9 +11,7 @@ export default function CookieConsent() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const storedConsent = window.localStorage.getItem(
-      COOKIE_CONSENT_STORAGE_KEY,
-    ) as CookieConsentValue | null;
+    const storedConsent = readStorage(COOKIE_CONSENT_STORAGE_KEY) as CookieConsentValue | null;
 
     if (!storedConsent) {
       setVisible(true);
@@ -20,7 +19,8 @@ export default function CookieConsent() {
   }, []);
 
   const saveConsent = (value: CookieConsentValue) => {
-    window.localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, value);
+    // If storage is blocked the choice holds for this page load only.
+    writeStorage(COOKIE_CONSENT_STORAGE_KEY, value);
     setVisible(false);
   };
 

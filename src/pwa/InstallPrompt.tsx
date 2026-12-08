@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Download, Share, Smartphone, X } from "lucide-react";
 import { DigiConMark } from "@/components/brand/DigiConLogo";
 import { Button } from "@/components/ui/button";
+import { readStorage, writeStorage } from "@/lib/storage";
 
 type InstallEvent = Event & {
   prompt: () => Promise<void>;
@@ -20,7 +21,7 @@ function isStandalone(): boolean {
 }
 
 function snoozeActive(): boolean {
-  const raw = window.localStorage.getItem(DISMISS_KEY);
+  const raw = readStorage(DISMISS_KEY);
   if (!raw) return false;
   const dismissedAt = Number(raw);
   if (!Number.isFinite(dismissedAt)) return false;
@@ -63,7 +64,7 @@ export default function InstallPrompt() {
 
     const onInstalled = () => {
       setOpen(false);
-      window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
+      writeStorage(DISMISS_KEY, String(Date.now()));
     };
     window.addEventListener("appinstalled", onInstalled);
 
@@ -75,7 +76,7 @@ export default function InstallPrompt() {
   }, []);
 
   const dismiss = () => {
-    window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    writeStorage(DISMISS_KEY, String(Date.now()));
     setOpen(false);
     setShowSteps(false);
   };

@@ -10,6 +10,7 @@ from lib.auth import (
     clear_session_cookie,
     current_user,
     hash_password,
+    legacy_auth_enabled,
     public_user,
     set_session_cookie,
     verify_password,
@@ -78,7 +79,13 @@ async def unique_slug(value: str) -> str:
     return slug
 
 
-@router.post("/signup", response_model=UserOut)
+def _require_legacy_auth() -> None:
+    # 404, not 403: outside development these endpoints do not exist.
+    if not legacy_auth_enabled():
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+@router.post("/signup", response_model=UserOut, dependencies=[Depends(_require_legacy_auth)])
 async def signup(body: SignupRequest, response: Response):
     email = body.email.lower()
     if await db.users.find_one({"email": email}):
@@ -103,7 +110,7 @@ async def signup(body: SignupRequest, response: Response):
     return public_user(user)
 
 
-@router.post("/login", response_model=UserOut)
+@router.post("/login", response_model=UserOut, dependencies=[Depends(_require_legacy_auth)])
 async def login(body: LoginRequest, response: Response):
     user = await db.users.find_one({"email": body.email.lower()})
     if not user or not verify_password(body.password, user.get("password", "")):

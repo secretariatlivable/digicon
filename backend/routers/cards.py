@@ -4,11 +4,12 @@ from datetime import datetime, timezone
 from typing import Optional
 
 import qrcode
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from lib.auth import current_user, is_paid, require_feature
+from lib import settings
+from lib.auth import FREE_LIMITS, current_user, is_paid, require_feature
 from lib.db import db
 from routers.auth import unique_slug
 
@@ -82,8 +83,9 @@ async def list_cards(user: dict = Depends(current_user)):
 @router.post("/cards", response_model=Card)
 async def create_card(body: CardBase, user: dict = Depends(current_user)):
     count = await db.cards.count_documents({"user_id": user["id"]})
-    if count >= 1 and not is_paid(user):
-        raise HTTPException(status_code=402, detail="Free plan includes 1 card. Upgrade to add more.")
+    limit = FREE_LIMITS["cards"]
+    if count >= limit and not is_paid(user):
+        raise HTTPException(status_code=402, detail=f"Free plan includes {limit} cards. Upgrade to add more.")
     doc = body.model_dump()
     doc.update(
         {
@@ -154,13 +156,17 @@ async def get_public_card(slug: str):
     return PublicCard(**card.model_dump(), owner_plan=(owner or {}).get("plan", "free"))
 
 
+def public_card_url(slug: str) -> str:
+    """The SPA URL a printed QR code must open (not the API host — see PUBLIC_APP_URL)."""
+    return f"{settings.PUBLIC_APP_URL}/c/{slug}"
+
+
 @public_router.get("/cards/{slug}/qr.png")
-async def card_qr(slug: str, request: Request):
-    doc = await db.cards.find_one({"slug": slug})
+async def card_qr(slug: str):
+    doc = await db.cards.find_one({"slug": slug, "published": True})
     if not doc:
         raise HTTPException(status_code=404, detail="Card not found")
-    origin = str(request.base_url).rstrip("/")
-    img = qrcode.make(f"{origin}/c/{slug}")
+    img = qrcode.make(public_card_url(slug))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     buf.seek(0)

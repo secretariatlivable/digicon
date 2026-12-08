@@ -7,7 +7,7 @@ on:
 
 jobs:
   frontend:
-    name: Typecheck, lint, build
+    name: Typecheck, lint, test, build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,17 +15,31 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      # package.json and package-lock.json are currently from different dependency generations.
-      # Reconcile dependencies without requiring a clean npm-ci lockfile match.
-      - run: rm -f package-lock.json && npm install --no-audit --no-fund --package-lock=false
-      - run: npx tsc --noEmit -p tsconfig.app.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc -b --noEmit
       - run: npm run lint
+      - run: npm test
       - run: npx vite build
         env:
           # Build-time placeholders only. These are never used at runtime and
           # are not secrets — real values come from the hosting environment.
           VITE_SUPABASE_URL: https://placeholder.supabase.co
           VITE_SUPABASE_ANON_KEY: placeholder-anon-key
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r backend/requirements-dev.txt
+      # In-process suite (httpx ASGI transport + mongomock); no MongoDB service needed.
+      - run: python -m pytest tests -q
+        working-directory: backend
 
   migrations:
     name: Migration and RLS assertions

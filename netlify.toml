@@ -48,6 +48,13 @@
 # ---------------------------------------------------------------------------
 # Security headers
 # ---------------------------------------------------------------------------
+# API ORIGIN: when the FastAPI backend is on a different origin than this site, set
+# VITE_API_BASE_URL (e.g. https://api.example.com, no trailing path) in the Netlify build
+# environment; the SPA then calls <origin>/api/... instead of same-origin /api/....
+# That origin MUST ALSO be added to BOTH `connect-src` (fetch calls) and `img-src` (QR
+# images load from the API) in the Content-Security-Policy below, or browsers will block
+# the requests. The same variable is used by Vercel and the GitHub Pages workflow
+# (repository variable VITE_API_BASE_URL).
 [[headers]]
   for = "/*"
   [headers.values]

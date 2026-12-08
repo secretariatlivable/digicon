@@ -2,7 +2,7 @@ import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { visualEdits } from "@emergentbase/visual-edits/vite";
+import type { PluginOption, UserConfig } from "vite";
 
 const hotReloadDisabled = process.env.DISABLE_HOT_RELOAD === "true";
 const visualEditsDisabled = process.env.DISABLE_VISUAL_EDITS === "true";
@@ -11,13 +11,30 @@ if (!hotReloadDisabled) {
   process.env.CHOKIDAR_USEPOLLING = "true";
 }
 
-export default defineConfig({
+// @emergentbase/visual-edits is a dev-only editor plugin served from a private
+// tarball host. It is intentionally NOT in package.json: production builds and
+// CI must not depend on it. If it happens to be installed locally, it loads
+// during `vite serve` only.
+async function loadVisualEdits(command: string): Promise<PluginOption[]> {
+  if (command !== "serve" || visualEditsDisabled) return [];
+  try {
+    const moduleName = "@emergentbase/visual-edits/vite";
+    const mod = (await import(/* @vite-ignore */ moduleName)) as {
+      visualEdits: () => PluginOption;
+    };
+    return [mod.visualEdits()];
+  } catch {
+    return [];
+  }
+}
+
+export default defineConfig(async ({ command }): Promise<UserConfig> => ({
   // GitHub Pages hosts this project below /digicon/. Other deployments remain at /.
   base: process.env.GITHUB_ACTIONS ? "/digicon/" : "/",
   plugins: [
     react(),
     tailwindcss(),
-    ...(visualEditsDisabled ? [] : [visualEdits()]),
+    ...(await loadVisualEdits(command)),
   ],
   resolve: {
     alias: {
@@ -66,4 +83,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

@@ -29,12 +29,13 @@ jobs:
           node-version: "24"
           cache: npm
 
-      - run: npm install --no-audit --no-fund --package-lock=false
+      - run: npm ci --no-audit --no-fund
 
       - run: npx vite build
         env:
-          VITE_SUPABASE_URL: https://placeholder.supabase.co
-          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
 
       # Allows direct visits to React routes, such as /digicon/pricing.
       - run: cp dist/index.html dist/404.html

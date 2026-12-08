@@ -1,9 +1,9 @@
 /**
  * DigiCon authentication context.
  *
- * Supabase Auth is the single browser identity provider. The legacy FastAPI
- * session is not used to decide whether a route is protected; the backend API
- * receives the Supabase access token through src/lib/api.ts instead.
+ * Supabase Auth is the browser session provider only. User, plan, role and
+ * onboarding state come from the backend's GET /api/auth/me, which receives the
+ * Supabase access token through src/lib/api.ts.
  */
 
 import {
@@ -19,10 +19,11 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import {
   supabase,
-  type PlanId,
   type Profile,
   type Subscription,
 } from "@/lib/supabase";
+import { apiGet, appUrl } from "@/lib/api";
+import { toAccountState, type AccountState, type MeResponse } from "@/lib/account";
 import type { Language } from "@/lib/i18n";
 import { queryClient } from "@/lib/queryClient";
 
@@ -36,7 +37,7 @@ export type AuthUser = {
   email: string;
   name: string;
   role: "super_admin" | "user";
-  plan: "free" | "pro";
+  plan: "free" | "pro" | "business";
   title: string;
   company: string;
   phone: string;
@@ -50,11 +51,13 @@ export type AuthContextType = {
   profile: Profile | null;
   user: AuthUser | null;
   subscription: Subscription | null;
-  plan: PlanId;
+  plan: AccountState["plan"];
   isActiveSubscription: boolean;
   isPaid: boolean;
   isAdmin: boolean;
   loading: boolean;
+  /** True when a session exists but the last /auth/me attempt failed. */
+  accountError: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (
     email: string,
@@ -67,15 +70,19 @@ export type AuthContextType = {
   refreshProfile: () => Promise<void>;
 };
 
+/** Upper bound for GET /auth/me before the account is treated as unavailable. */
+const ME_TIMEOUT_MS = 10_000;
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [subscription, setSubscription] = useState<Subscription | null>(null);
-  const [hasBusinessCard, setHasBusinessCard] = useState(false);
+  const [account, setAccount] = useState<AccountState>(() => toAccountState(null));
   const [sessionResolved, setSessionResolved] = useState(false);
-  const [accountResolved, setAccountResolved] = useState(false);
+  // User id the account state was last resolved for ("" = signed out), so
+  // `loading` stays true between a session change and its /auth/me settling.
+  const [resolvedFor, setResolvedFor] = useState<string | null>(null);
+  const [accountError, setAccountError] = useState(false);
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -109,54 +116,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const ticket = ++requestId.current;
 
     if (!userId) {
-      setProfile(null);
-      setSubscription(null);
-      setHasBusinessCard(false);
-      setAccountResolved(true);
+      setAccount(toAccountState(null));
+      setAccountError(false);
+      setResolvedFor("");
       return;
     }
 
     try {
-      const [profileResult, subscriptionResult, cardResult] = await Promise.all([
-        supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
-        supabase
-          .from("subscriptions")
-          .select("*")
-          .eq("user_id", userId)
-          .eq("status", "active")
-          .order("updated_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        supabase
-          .from("business_cards")
-          .select("id")
-          .eq("user_id", userId)
-          .limit(1)
-          .maybeSingle(),
-      ]);
-
+      // A hung API must not leave the app on the loading screen: a timeout counts as
+      // an account error, which shows the Retry / Sign out screen.
+      const me = await apiGet<MeResponse>("/auth/me", { timeoutMs: ME_TIMEOUT_MS });
       if (ticket !== requestId.current) return;
-
-      if (profileResult.error) console.error("[DigiCon] Profile load failed:", profileResult.error);
-      if (subscriptionResult.error) console.error("[DigiCon] Subscription load failed:", subscriptionResult.error);
-      if (cardResult.error) console.error("[DigiCon] Card-state load failed:", cardResult.error);
-
-      setProfile((profileResult.data as Profile | null) ?? null);
-      setSubscription((subscriptionResult.data as Subscription | null) ?? null);
-      setHasBusinessCard(Boolean(cardResult.data));
+      setAccount(toAccountState(me));
+      setAccountError(false);
     } catch (cause) {
       if (ticket !== requestId.current) return;
       console.error("[DigiCon] Account load failed:", cause);
-      setProfile(null);
-      setSubscription(null);
-      setHasBusinessCard(false);
+      setAccount(toAccountState(null));
+      setAccountError(true);
     } finally {
-      if (ticket === requestId.current) setAccountResolved(true);
+      if (ticket === requestId.current) setResolvedFor(userId);
     }
   }, []);
 
   useEffect(() => {
-    setAccountResolved(false);
     void loadAccount(session?.user?.id);
   }, [session?.user?.id, loadAccount]);
 
@@ -178,7 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             full_name: fullName.trim(),
             company_name: companyName.trim(),
           },
-          emailRedirectTo: `${window.location.origin}/login`,
+          emailRedirectTo: appUrl("/login"),
         },
       });
 
@@ -194,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sendPasswordReset = useCallback(async (email: string) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/login?mode=reset`,
+      redirectTo: appUrl("/login?mode=reset"),
     });
     return { error: error?.message ?? null };
   }, []);
@@ -205,9 +188,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Wipe cached queries so data from the previous session does not leak
     // into the next login or into public pages.
     queryClient.clear();
-    setProfile(null);
-    setSubscription(null);
-    setHasBusinessCard(false);
+    requestId.current++;
+    setAccount(toAccountState(null));
+    setAccountError(false);
+    setResolvedFor("");
     setSession(null);
   }, []);
 
@@ -215,56 +199,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await loadAccount(session?.user?.id);
   }, [loadAccount, session?.user?.id]);
 
-  const value = useMemo<AuthContextType>(() => {
-    const normalizedStatus = subscription?.status?.trim().toLowerCase();
-    const isActiveSubscription = normalizedStatus === "active";
-    const normalizedPlan = subscription?.plan?.trim().toLowerCase() as PlanId | undefined;
-    const plan = isActiveSubscription && normalizedPlan ? normalizedPlan : "startup";
-    const user: AuthUser | null = session?.user
-      ? {
-          id: session.user.id,
-          email: session.user.email ?? profile?.email ?? "",
-          name: profile?.full_name ?? session.user.user_metadata?.full_name ?? "",
-          role: profile?.role === "admin" ? "super_admin" : "user",
-          plan: isActiveSubscription ? "pro" : "free",
-          title: "",
-          company: profile?.company_name ?? session.user.user_metadata?.company_name ?? "",
-          phone: "",
-          avatar_url: profile?.avatar_url ?? "",
-          networking_goal: "",
-          onboarded: hasBusinessCard,
-        }
-      : null;
-
-    return {
+  const value = useMemo<AuthContextType>(
+    () => ({
       session,
-      profile,
-      user,
-      subscription,
-      plan,
-      isActiveSubscription,
-      isPaid: isActiveSubscription,
-      isAdmin: profile?.role === "admin",
-      loading: !sessionResolved || !accountResolved,
+      profile: null,
+      user: session ? account.user : null,
+      subscription: null,
+      plan: account.plan,
+      isActiveSubscription: account.isActiveSubscription,
+      isPaid: account.isPaid,
+      isAdmin: account.isAdmin,
+      accountError: Boolean(session) && accountError,
+      loading: !sessionResolved || resolvedFor !== (session?.user?.id ?? ""),
       signIn,
       signUp,
       sendPasswordReset,
       signOut,
       refreshProfile,
-    };
-  }, [
-    session,
-    profile,
-    subscription,
-    hasBusinessCard,
-    sessionResolved,
-    accountResolved,
-    signIn,
-    signUp,
-    sendPasswordReset,
-    signOut,
-    refreshProfile,
-  ]);
+    }),
+    [
+      session,
+      account,
+      sessionResolved,
+      resolvedFor,
+      accountError,
+      signIn,
+      signUp,
+      sendPasswordReset,
+      signOut,
+      refreshProfile,
+    ],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -275,33 +240,29 @@ export function useAuth(): AuthContextType {
   return ctx;
 }
 
+const LANGUAGE_KEY = "digicon.language";
+
+function readStoredLanguage(): Language {
+  try {
+    const stored = window.localStorage.getItem(LANGUAGE_KEY);
+    if (stored === "en" || stored === "fil") return stored as Language;
+  } catch {
+    // Storage can be unavailable (private mode); fall back to the default.
+  }
+  return "en";
+}
+
 export function useLanguage(): [Language, (next: Language) => void] {
-  const { profile, refreshProfile } = useAuth();
-  const [localLang, setLocalLang] = useState<Language>("en");
+  const [lang, setLangState] = useState<Language>(readStoredLanguage);
 
-  useEffect(() => {
-    if (profile?.language) setLocalLang(profile.language as Language);
-  }, [profile?.language]);
+  const setLang = useCallback((next: Language) => {
+    setLangState(next);
+    try {
+      window.localStorage.setItem(LANGUAGE_KEY, next);
+    } catch {
+      // Preference stays in memory for this page load.
+    }
+  }, []);
 
-  const setLang = useCallback(
-    (next: Language) => {
-      setLocalLang(next);
-      if (!profile) return;
-
-      void supabase
-        .from("profiles")
-        .update({ language: next, updated_at: new Date().toISOString() })
-        .eq("id", profile.id)
-        .then(({ error }) => {
-          if (error) {
-            console.error("[DigiCon] Language preference not saved:", error);
-            return;
-          }
-          void refreshProfile();
-        });
-    },
-    [profile, refreshProfile],
-  );
-
-  return [localLang, setLang];
+  return [lang, setLang];
 }

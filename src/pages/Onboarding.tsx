@@ -10,8 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiPost } from "@/lib/api";
-import { createBusinessCard } from "@/lib/cardMutations";
-import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { CARD_TEMPLATES, type CardInput } from "@/types";
 
@@ -24,6 +22,18 @@ const GOALS = [
 ];
 
 const GOAL_LABELS: Record<string, string> = Object.fromEntries(GOALS.map((g) => [g, g]));
+
+// Mirrors the API's OnboardingRequest.name bounds so the user gets a friendly message
+// instead of a 422.
+const NAME_MIN = 2;
+const NAME_MAX = 80;
+
+function nameProblem(raw: string): string | null {
+  const name = raw.trim();
+  if (name.length < NAME_MIN) return `Please enter your name (at least ${NAME_MIN} characters).`;
+  if (name.length > NAME_MAX) return `Please keep your name to ${NAME_MAX} characters or fewer.`;
+  return null;
+}
 
 export default function Onboarding() {
   const { user, refreshProfile } = useAuth();
@@ -64,72 +74,28 @@ export default function Onboarding() {
 
   const finish = useMutation({
     mutationFn: async () => {
-      if (!form.name.trim()) throw new Error("Please enter your name.");
+      const nameError = nameProblem(form.name);
+      if (nameError) throw new Error(nameError);
       if (!user) throw new Error("You must be signed in to finish onboarding.");
 
-      // upsert (not update): an update silently matches zero rows when the
-      // profile row was never provisioned, which left the account half-set-up.
-      const { error: profileError } = await supabase.from("profiles").upsert(
-        {
-          id: user.id,
-          email: user.email,
-          full_name: form.name.trim(),
-          company_name: form.company.trim(),
-          avatar_url: form.avatar_url.trim(),
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" },
-      );
-
-      if (profileError) throw profileError;
-
-      const { data: existingCard, error: cardLookupError } = await supabase
-        .from("business_cards")
-        .select("id")
-        .eq("user_id", user.id)
-        .limit(1)
-        .maybeSingle();
-
-      if (cardLookupError) throw cardLookupError;
-
-      if (!existingCard) {
-        // Same trusted RPC the card builder uses: it derives ownership from
-        // auth.uid(), applies defaults and enforces plan limits server-side.
-        const result = await createBusinessCard({
-          full_name: form.name.trim(),
-          job_title: form.title.trim(),
-          company: form.company.trim(),
-          phone: form.phone.trim(),
-          email: user.email,
-          website: "",
-          address: "",
-          bio: "",
-          card_color: "#007AFF",
-          accent_color: "#22d3ee",
-          design_template: form.template,
-          font_family: "Inter",
-          photo_url: form.avatar_url.trim(),
-        });
-
-        if (!result.ok) throw new Error(result.message);
-      }
-
-      // Keep the legacy FastAPI data mirror in sync while the remaining
-      // application endpoints are being migrated to Supabase. A backend
-      // outage must not invalidate the authoritative Supabase onboarding.
-      try {
-        await apiPost("/auth/onboarding", form);
-      } catch (mirrorError) {
-        console.warn("[DigiCon] Backend onboarding mirror unavailable:", mirrorError);
-      }
+      // The backend is the single source of truth: this one call updates the
+      // user and creates their first card. Errors surface via onError.
+      await apiPost("/auth/onboarding", {
+        name: form.name.trim(),
+        title: form.title.trim(),
+        company: form.company.trim(),
+        phone: form.phone.trim(),
+        avatar_url: form.avatar_url.trim(),
+        networking_goal: form.networking_goal,
+        template: form.template,
+      });
     },
     onSuccess: async () => {
       await refreshProfile();
       setStep(3);
     },
     onError: (error: unknown) => {
-      // Log the real cause (Supabase errors are plain objects, not Error
-      // instances) so a failure is diagnosable instead of a generic toast.
+      // Log the real cause so a failure is diagnosable instead of a generic toast.
       console.error("[DigiCon] Onboarding save failed:", error);
       const detail =
         error && typeof error === "object" && "message" in error
@@ -169,7 +135,20 @@ export default function Onboarding() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="ob-name">Full name</Label>
-                    <Input id="ob-name" value={form.name} onChange={(e) => set("name", e.target.value)} data-testid="onboarding-name" />
+                    <Input
+                      id="ob-name"
+                      value={form.name}
+                      onChange={(e) => set("name", e.target.value)}
+                      minLength={NAME_MIN}
+                      maxLength={NAME_MAX}
+                      required
+                      aria-invalid={Boolean(form.name) && Boolean(nameProblem(form.name))}
+                      aria-describedby="ob-name-hint"
+                      data-testid="onboarding-name"
+                    />
+                    <p id="ob-name-hint" className="dense text-xs text-muted-foreground" data-testid="onboarding-name-hint">
+                      {(form.name && nameProblem(form.name)) || `Use ${NAME_MIN}–${NAME_MAX} characters, as you'd like it on your card.`}
+                    </p>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="ob-title">Professional role</Label>
@@ -231,7 +210,7 @@ export default function Onboarding() {
               <div className="mt-6 flex items-center justify-between gap-3">
                 <Button variant="ghost" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0} data-testid="onboarding-back">Back</Button>
                 {step < 2 ? (
-                  <Button onClick={() => setStep((s) => s + 1)} disabled={step === 0 && form.name.trim().length < 2} data-testid="onboarding-next">
+                  <Button onClick={() => setStep((s) => s + 1)} disabled={step === 0 && Boolean(nameProblem(form.name))} data-testid="onboarding-next">
                     Continue <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
                   </Button>
                 ) : (

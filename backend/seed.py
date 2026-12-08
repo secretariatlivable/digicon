@@ -1,10 +1,15 @@
 """Idempotent demo seed for DigiCon. Run: cd /app/backend && python seed.py"""
 import asyncio
+import os
+import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from lib import settings
 from lib.auth import hash_password
 from lib.db import db
+
+SEED_PASSWORD = os.environ.get("SEED_PASSWORD", "")
 
 NOW = datetime.now(timezone.utc)
 
@@ -16,7 +21,7 @@ def days(n: int) -> datetime:
 ACCOUNTS = [
     {
         "email": "maria@digicon.app",
-        "password": "DigiCon2026!",
+        "password": SEED_PASSWORD,
         "name": "Maria Santos",
         "title": "Founder & CEO",
         "company": "Neora Solutions",
@@ -28,7 +33,7 @@ ACCOUNTS = [
     },
     {
         "email": "free@digicon.app",
-        "password": "DigiCon2026!",
+        "password": SEED_PASSWORD,
         "name": "Paolo Dela Cruz",
         "title": "Independent Consultant",
         "company": "Kalikha Studios",
@@ -40,7 +45,7 @@ ACCOUNTS = [
     },
     {
         "email": "admin@digicon.app",
-        "password": "DigiCon2026!",
+        "password": SEED_PASSWORD,
         "name": "DigiCon Admin",
         "title": "Platform Operations",
         "company": "DigiCon",
@@ -279,10 +284,14 @@ async def main() -> None:
             }
         )
     print("Seed complete.")
-    print("  Pro user   : maria@digicon.app / DigiCon2026!")
-    print("  Free user  : free@digicon.app / DigiCon2026!")
-    print("  Super admin: admin@digicon.app / DigiCon2026!")
+    print("  Pro user   : maria@digicon.app (password from SEED_PASSWORD)")
+    print("  Free user  : free@digicon.app (password from SEED_PASSWORD)")
+    print("  Super admin: admin@digicon.app (password from SEED_PASSWORD)")
 
 
 if __name__ == "__main__":
+    if settings.IS_PRODUCTION:
+        sys.exit("Refusing to seed demo accounts when APP_ENV=production.")
+    if not SEED_PASSWORD:
+        sys.exit("SEED_PASSWORD must be set to seed demo accounts.")
     asyncio.run(main())

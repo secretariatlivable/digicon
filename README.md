@@ -14,8 +14,7 @@ The product journey is intentionally broader than a digital-card generator:
 Identity → Share → Connect → Capture → Organize → Follow up → Measure → Grow
 ```
 
-The current application implements the first layers of that journey through digital cards, public identities, contact capture, relationship-oriented contact states, analytics, subscription entitlements, wallet/PWA support, accessibility, and a Supabase backend.
-
+The application implements the first layers of that journey through digital cards, public identities, connection capture, a Relationship Workspace (connections, interactions, follow-ups), analytics, plan-based entitlements, wallet/PWA support, accessibility, and a FastAPI + MongoDB backend. Supabase provides sign-in only.
 ## 1. Product thesis
 
 A digital business card is the entry point, not the destination.
@@ -38,7 +37,7 @@ That principle should guide new features, schema changes, UX decisions, analytic
 
 - A professional digital identity layer.
 - A fast sharing and connection layer.
-- A lightweight networking CRM.
+- A lightweight Relationship Workspace for connections, interactions and follow-ups.
 - A place to capture and organize relationships.
 - An analytics surface for networking activity and outcomes.
 - A foundation for follow-up, relationship intelligence, and network growth.
@@ -53,24 +52,23 @@ The strategic category is the **missing middle between the digital business card
 
 ## 3. Current product capabilities
 
-| Capability | Current direction |
+| Capability | Current state |
 |---|---|
 | Digital identity | Branded cards, profile data, photos, QR/share URLs |
-| Sharing | Public card links, QR codes, native share/clipboard, vCard |
-| Connection capture | Public-card contact capture and owner-scoped contact records |
-| Contact management | Search, filtering, statuses, notes, consent, CSV export |
-| Networking analytics | Card shares, captured contacts, conversion rate and dashboards |
-| Entitlements | Free Startup limits and paid-plan capability checks |
-| Billing | Provider adapters for Stripe and PayPal feeding a canonical subscription model |
-| Public identity | `/c/:cardId` shareable card pages with a constrained public projection |
-| Wallet | vCard plus Apple/Google Wallet integration path |
+| Sharing | Public card links at `/c/:slug`, QR code and vCard served by the API |
+| Connection capture | Public-card connect form creates a connection in the card owner's workspace |
+| Relationship Workspace | Connections, status, notes, interactions, follow-ups, pipeline view (`/contacts`, `/followups`, `/crm`) |
+| Networking analytics | Dashboard summary and analytics endpoints (analytics is a paid feature) |
+| Entitlements | Free plan limited to two cards; paid-plan checks enforced by the API |
+| Billing | Stripe Checkout one-time payment via the API; Pricing page lists the backend plans |
+| Wallet | vCard and QR from the API; Apple/Google Wallet pass signing is not implemented in the API (see Open items) |
 | PWA | Install prompt handling, iOS guidance, service-worker registration |
 | Accessibility | Accessibility provider, skip link, user-facing accessibility tools |
-| Localization | English and Filipino/Tagalog support infrastructure |
-| Sustainability | Eco-impact tracking and badges |
-| Quality controls | Typecheck, lint, build preflight, migration/RLS assertions in CI |
+| Localization | English and Filipino/Tagalog support infrastructure (preference stored per browser) |
+| Content | Blog and resources pages, admin blog editor |
+| Quality controls | Frontend typecheck, lint, build and vitest; backend pytest suite |
 
-Some capabilities described in product or architecture documentation are still evolving. Treat the implementation in `src/`, `supabase/`, and deployment configuration as the executable source of truth.
+Some capabilities described in product or architecture documentation are still evolving. Treat the code in `src/` and `backend/`, and the deployment configuration, as the executable source of truth. Known gaps are listed in [Open items](#open-items).
 
 ## 4. Architecture at a glance
 
@@ -107,52 +105,49 @@ Some capabilities described in product or architecture documentation are still e
 ```text
 index.html
   ↓
-src/main.tsx
+src/main.tsx            (BrowserRouter basename from BASE_URL)
   ↓
 src/App.tsx
-  ├── A11yProvider
-  ├── ThemeProvider
-  ├── BrowserRouter
-  ├── AuthProvider
   ├── Public routes
-  └── Protected routes
-       ↓
-    AppLayout
-       ├── Dashboard
-       ├── Cards
-       ├── Contacts
-       ├── Analytics
-       ├── Eco
-       └── Settings
+  └── Protected routes (auth + account + onboarding guard)
 ```
 
-Authenticated pages are route-level lazy loaded so public-card and first-visit paths do not pay the cost of authenticated application chunks until needed.
+Every page in `src/App.tsx` is route-level lazy loaded, so public-card and first-visit paths do not pay for authenticated chunks until needed. Account state (plan, `isPaid`, `isAdmin`, `onboarded`) comes from `GET /api/auth/me` through `src/lib/auth.tsx` and `src/lib/account.ts`. If the API is unreachable while the user is signed in, `Protected` shows a retry screen (`accountError`) instead of treating the user as signed out.
 
-### Backend
+### Backend and data ownership
 
-Supabase provides:
+```text
+Browser (React SPA)
+   │  Supabase sign-in            ┌──────────────┐
+   ├────────────────────────────▶ │ Supabase Auth│  (authentication only)
+   │  Authorization: Bearer <access token>        └──────┬───────┘
+   ▼                                                      │ token validated
+FastAPI (backend/)  ◀─────────────────────────────────────┘
+   │
+   ▼
+MongoDB: users, cards, relationships, interactions,
+         followups, payment_transactions, blog_posts
+```
 
-- PostgreSQL data storage.
-- Authentication.
-- Row Level Security (RLS).
-- Storage for card photos.
-- SQL functions/RPCs for trusted mutations and counters.
-- Edge Functions for provider-backed operations such as payment webhooks and wallet services.
+FastAPI + MongoDB (`backend/`) owns users, plan, role, onboarding, cards, relationships, interactions, follow-ups and payments. Supabase is used for authentication only: the SPA sends the Supabase access token as `Authorization: Bearer` to the API, and `backend/lib/auth.py` validates it against Supabase and mirrors the user in MongoDB (created on first request with plan `free`).
+
+Exceptions to know about:
+
+- The blog and the admin blog editor in the SPA (`src/lib/blogApi.ts`) still read and write the Supabase `blog_posts` table directly; the backend also exposes `/api/posts`.
+- `src/lib/wallet.ts` and `src/pages/WalletExport.tsx` still call Supabase Edge Functions and RPCs (see Open items).
+- The backend keeps cookie-session `/api/auth/signup` and `/api/auth/login` endpoints for local development only. Outside `APP_ENV=development` they return `404` and the legacy `digicon_session` cookie is ignored. The SPA does not use them.
 
 ### Architectural boundary
 
 The browser is responsible for presentation, interaction, optimistic UX, and public-safe calls.
 
-The backend is authoritative for:
+The backend API is authoritative for:
 
-- identity ownership;
-- authorization;
-- row visibility;
-- paid-plan state;
-- entitlement enforcement;
-- provider webhook state;
-- mutation integrity;
-- security-sensitive counters and operations.
+- identity ownership (every query is scoped to the authenticated user);
+- authorization and role checks;
+- plan state and entitlement enforcement (`402` for paid features and the free card limit);
+- the payment price book and Stripe webhook state;
+- mutation integrity.
 
 Client-side entitlement checks exist to guide UX; they are not a security boundary.
 
@@ -160,324 +155,39 @@ Client-side entitlement checks exist to guide UX; they are not a security bounda
 
 ```text
 digicon/
-├── .github/
-│   └── workflows/
-│       ├── deploy-pages.yml
-│       └── verify.yml
-├── .gitignore
-├── LICENSE
-├── README.md
-├── accessibility-bar-content.txt
-├── backend/
-│   ├── lib/
-│   │   ├── __init__.py
-│   │   ├── auth.py
-│   │   ├── dates.py
-│   │   ├── db.py
-│   │   └── insights_rules.py
+├── .github/workflows/        verify.yml (CI), deploy-pages.yml (GitHub Pages)
+├── backend/                  FastAPI + MongoDB API
+│   ├── lib/                  auth.py, settings.py, db.py, dates.py, insights_rules.py
 │   ├── models/
-│   │   └── __init__.py
-│   ├── routers/
-│   │   ├── __init__.py
-│   │   ├── auth.py
-│   │   ├── cards.py
-│   │   ├── content.py
-│   │   ├── followups.py
-│   │   ├── insights.py
-│   │   ├── payments.py
-│   │   └── relationships.py
-│   ├── test/
-│   │   ├── __init__.py
-│   │   ├── conftest.py
-│   │   ├── test_tscheck_admin_blog.py
-│   │   ├── test_tscheck_auth_onboarding.py
-│   │   ├── test_tscheck_card_builder_gating.py
-│   │   ├── test_tscheck_dashboard_analytics_shape.py
-│   │   ├── test_tscheck_plan_gating.py
-│   │   └── test_tscheck_public_connect.py
-│   ├── pytest.ini
-│   ├── requirements.txt
-│   ├── seed.py
-│   └── server.py
-├── complete-audit.txt
-├── components.json
+│   ├── routers/              auth, cards, content, followups, insights, payments, relationships
+│   ├── tests/                in-process pytest suite (mongomock)
+│   ├── test/                 older live-server pytest suite
+│   ├── server.py             app entry point (routes under /api)
+│   ├── seed.py               demo data (needs SEED_PASSWORD)
+│   ├── seed_blog_posts.py, blog_seed.json, BLOG_PUBLISHING.md
+│   ├── requirements.txt, requirements-dev.txt, pytest.ini
 ├── docs/
-│   └── DEVELOPER.md
-├── eslint.config.js
-├── index.html
-├── memory/
-│   └── SPEC.md
-├── netlify.toml
-├── package-lock.json
-├── package.json
-├── postcss.config.js
-├── public/
-│   ├── brand/
-│   │   ├── connect-sm.webp
-│   │   ├── connect.webp
-│   │   ├── grow-sm.webp
-│   │   ├── grow.webp
-│   │   ├── male-sm.webp
-│   │   ├── male.webp
-│   │   ├── remember-sm.webp
-│   │   ├── remember.webp
-│   │   ├── share-sm.webp
-│   │   └── share.webp
-│   ├── media/
-│   │   ├── banners/
-│   │   │   ├── bigidea-1200.jpg
-│   │   │   ├── bigidea-2400.jpg
-│   │   │   ├── capture-1200.jpg
-│   │   │   ├── capture-2400.jpg
-│   │   │   ├── connect-1200.jpg
-│   │   │   ├── connect-2400.jpg
-│   │   │   ├── create-1200.jpg
-│   │   │   ├── create-2400.jpg
-│   │   │   ├── cta-1200.jpg
-│   │   │   ├── cta-2400.jpg
-│   │   │   ├── digicon_portrait1.png
-│   │   │   ├── followup-1200.jpg
-│   │   │   ├── followup-2400.jpg
-│   │   │   ├── graph-1200.jpg
-│   │   │   ├── graph-2400.jpg
-│   │   │   ├── hero-1200.jpg
-│   │   │   ├── hero-2400.jpg
-│   │   │   ├── manage-1200.jpg
-│   │   │   ├── manage-2400.jpg
-│   │   │   ├── organizations-1200.jpg
-│   │   │   ├── organizations-2400.jpg
-│   │   │   ├── platform-1200.jpg
-│   │   │   ├── platform-2400.jpg
-│   │   │   ├── privacy-1200.jpg
-│   │   │   ├── privacy-2400.jpg
-│   │   │   ├── problem-1200.jpg
-│   │   │   ├── problem-2400.jpg
-│   │   │   ├── professionals-1200.jpg
-│   │   │   ├── professionals-2400.jpg
-│   │   │   ├── share-1200.jpg
-│   │   │   ├── share-2400.jpg
-│   │   │   ├── simplicity-1200.jpg
-│   │   │   ├── simplicity-2400.jpg
-│   │   │   ├── support-1200.jpg
-│   │   │   ├── support-2400.jpg
-│   │   │   ├── teams-1200.jpg
-│   │   │   └── teams-2400.jpg
-│   │   ├── digicon-contact-exchange.png
-│   │   ├── digicon-female-professional.png
-│   │   ├── digicon_beginning.png
-│   │   ├── digicon_female_portrait_banner.png
-│   │   ├── digicon_lasts.png
-│   │   ├── digicon_male_portrait_banner.png
-│   │   ├── digicon_male_wide_banner.png
-│   │   ├── digicon_portrait1.png
-│   │   ├── digicon_wide_banner copy.png
-│   │   ├── digicon_wide_banner.png
-│   │   ├── hero-loop-poster.jpg
-│   │   ├── hero-loop.mp4
-│   │   ├── hero-loop.webm
-│   │   ├── og-image.jpg
-│   │   └── what-is-digicon.png
-│   ├── Background.png
-│   ├── Cover_2.png
-│   ├── DigiCon.png
-│   ├── DigiCon_Banner.png
-│   ├── DigiCon_banner.svg
-│   ├── DigiCon_logo_transparent.jpg
-│   ├── Digicon_logo.jpg
-│   ├── apple-touch-icon.png
-│   ├── digicon-contact-exchange.png
-│   ├── digicon-female-professional.png
-│   ├── digicon_beginning.png
-│   ├── digicon_dcard.png
-│   ├── digicon_dcard.svg
-│   ├── digicon_female_portrait_banner.png
-│   ├── digicon_lasts.png
-│   ├── digicon_male_portrait_banner.png
-│   ├── digicon_male_wide_banner.png
-│   ├── digicon_portrait1.png
-│   ├── digicon_wide_banner.png
-│   ├── favicon.ico
-│   ├── favicon.svg
-│   ├── favicon.webp
-│   ├── icon-192.png
-│   ├── icon-512.png
-│   ├── icon-maskable-192.png
-│   ├── icon-maskable-512.png
-│   ├── icons.svg
-│   ├── manifest.json
-│   ├── manifest.webmanifest
-│   ├── networking.png
-│   ├── sw.js
-│   └── what-is-digicon.png
-├── scripts/
-│   ├── check-repo-complete.sh
-│   └── preflight.mjs
+│   ├── DEVELOPER.md
+│   └── superpowers/plans/    implementation plans
+├── memory/SPEC.md            living product/stack spec
+├── public/                   static assets, manifest.json, sw.js
+├── scripts/                  preflight.mjs, check-repo-complete.sh
 ├── src/
-│   ├── a11y/
-│   │   ├── AccessibilityBar.tsx
-│   │   ├── AccessibilityTools.tsx
-│   │   ├── CookieConsent.tsx
-│   │   ├── a11y.ts
-│   │   └── index.ts
-│   ├── components/
-│   │   ├── admin/
-│   │   │   └── AdminPanels.tsx
-│   │   ├── brand/
-│   │   │   ├── BrandImage.tsx
-│   │   │   └── DigiConLogo.tsx
-│   │   ├── card/
-│   │   │   ├── BuilderTabs.tsx
-│   │   │   ├── CardCanvas.tsx
-│   │   │   ├── CardParts.tsx
-│   │   │   └── DigiConCard.tsx
-│   │   ├── contacts/
-│   │   │   └── ContactDetailPanels.tsx
-│   │   ├── dashboard/
-│   │   │   └── DashboardSections.tsx
-│   │   ├── kit/
-│   │   │   └── index.tsx
-│   │   ├── layout/
-│   │   │   ├── AppLayout.tsx
-│   │   │   ├── AppShell.tsx
-│   │   │   ├── LandingNav.tsx
-│   │   │   ├── Layouts.tsx
-│   │   │   ├── MobileAppNav.tsx
-│   │   │   └── SiteFooter.tsx
-│   │   ├── ui/
-│   │   │   ├── AmbientVideo.tsx
-│   │   │   ├── Collapsible.tsx
-│   │   │   ├── ConnectionGraph.tsx
-│   │   │   ├── FlowStrip.tsx
-│   │   │   ├── GlassCard.tsx
-│   │   │   ├── Modal.tsx
-│   │   │   ├── Reveal.tsx
-│   │   │   ├── Section.tsx
-│   │   │   ├── SectionBanner.tsx
-│   │   │   ├── Tiles.tsx
-│   │   │   ├── Tooltip.tsx
-│   │   │   ├── badge.tsx
-│   │   │   ├── button.tsx
-│   │   │   ├── calendar.tsx
-│   │   │   ├── card.tsx
-│   │   │   ├── checkbox.tsx
-│   │   │   ├── dialog.tsx
-│   │   │   ├── dropdown-menu.tsx
-│   │   │   ├── input.tsx
-│   │   │   ├── label.tsx
-│   │   │   ├── popover.tsx
-│   │   │   ├── select.tsx
-│   │   │   ├── sheet.tsx
-│   │   │   ├── sonner.tsx
-│   │   │   ├── table.tsx
-│   │   │   ├── tabs.tsx
-│   │   │   └── textarea.tsx
-│   │   ├── DigiConPayPalProvider.tsx
-│   │   ├── PayPalSubscriptionButton.tsx
-│   │   ├── StripeCheckoutButton.tsx
-│   │   ├── UpgradeRequiredDialog.tsx
-│   │   └── theme-provider.tsx
-│   ├── config/
-│   │   ├── paypalPlans.ts
-│   │   └── stripePlans.ts
-│   ├── content/
-│   │   ├── landing.ts
-│   │   └── support.ts
+│   ├── a11y/                 accessibility bar, tools, cookie consent
+│   ├── components/           admin, blog, brand, card, contacts, dashboard, kit, layout, ui
+│   ├── config/               paypalPlans.ts, stripePlans.ts (deprecated catalogue, see Open items)
+│   ├── content/              landing.ts, support.ts
 │   ├── hooks/
-│   │   ├── useCardBuilder.ts
-│   │   └── useContactDetail.ts
-│   ├── lib/
-│   │   ├── a11y.tsx
-│   │   ├── api.ts
-│   │   ├── auth.tsx
-│   │   ├── cardMutations.ts
-│   │   ├── entitlements.ts
-│   │   ├── i18n.ts
-│   │   ├── motion.ts
-│   │   ├── navigation.ts
-│   │   ├── pwa.ts
-│   │   ├── queryClient.ts
-│   │   ├── session.ts
-│   │   ├── supabase.ts
-│   │   ├── utils.ts
-│   │   └── wallet.ts
+│   ├── lib/                  api.ts, auth.tsx, account.ts, pricing.ts, entitlements.ts, supabase.ts, ...
 │   ├── pages/
-│   │   ├── Admin.tsx
-│   │   ├── Analytics.tsx
-│   │   ├── AnalyticsPage.tsx
-│   │   ├── AuthPage.tsx
-│   │   ├── Billing.tsx
-│   │   ├── Blog.tsx
-│   │   ├── CardBuilder.tsx
-│   │   ├── CardsPage.tsx
-│   │   ├── ContactDetail.tsx
-│   │   ├── Contacts.tsx
-│   │   ├── ContactsPage.tsx
-│   │   ├── Crm.tsx
-│   │   ├── DashboardPage.tsx
-│   │   ├── EcoPage.tsx
-│   │   ├── FollowUps.tsx
-│   │   ├── Home.tsx
-│   │   ├── InfoPage.tsx
-│   │   ├── Landing.tsx
-│   │   ├── LandingPwa.tsx
-│   │   ├── Login.tsx
-│   │   ├── MyCards.tsx
-│   │   ├── Onboarding.tsx
-│   │   ├── Pricing.tsx
-│   │   ├── PublicCard.tsx
-│   │   ├── Settings.tsx
-│   │   ├── SettingsPage.tsx
-│   │   ├── Share.tsx
-│   │   ├── Signup.tsx
-│   │   ├── SupportPage.tsx
-│   │   └── WalletExport.tsx
 │   ├── pwa/
-│   │   ├── InstallBar.tsx
-│   │   └── InstallPrompt.tsx
 │   ├── types/
-│   │   └── index.ts
-│   ├── App.tsx
-│   ├── index.css
-│   ├── main.tsx
-│   └── vite-env.d.ts
-├── supabase/
-│   ├── functions/
-│   │   ├── apple-wallet-pass/
-│   │   │   └── index.ts
-│   │   ├── google-wallet-pass/
-│   │   │   └── index.ts
-│   │   ├── paypal-create-subscription/
-│   │   │   └── index.ts
-│   │   └── paypal-webhook/
-│   │       └── index.ts
-│   ├── migrations/
-│   │   ├── 20260822144224_create_digicon_schema.sql
-│   │   ├── 20260826155006_add_card_builder_fields.sql
-│   │   ├── 20260828000000_production_security_subscriptions.sql
-│   │   ├── 20260828000001_public_cards_wallet_security.sql
-│   │   ├── 20260828120000_fix_rls_billing_and_counters.sql
-│   │   ├── 20260830000000_normalize_subscription_status.sql
-│   │   ├── 20260830010000_server_authoritative_capabilities.sql
-│   │   └── 20260830020000_trusted_card_mutations.sql
-│   ├── tests/
-│   │   ├── 00_supabase_stubs.sql
-│   │   ├── 01_rls_and_entitlements.sql
-│   │   ├── 02_trusted_card_mutations.sql
-│   │   ├── README.md
-│   │   └── run.sh
-│   ├── config.toml
-│   ├── reconcile-subscription.sql
-│   └── verify-deployment.sql
-├── tailwind.config.js
-├── tools/
-│   ├── gen_banners.py
-│   └── gen_brand.py
-├── tsconfig.app.json
-├── tsconfig.json
-├── tsconfig.node.json
-├── typecheck-errors.txt
-├── vercel.json
-└── vite.config.ts
+│   ├── App.tsx, main.tsx, index.css
+├── supabase/                 migrations, edge functions, SQL tests (legacy; see Open items)
+├── tools/                    gen_banners.py, gen_brand.py
+├── netlify.toml, vercel.json
+├── package.json, vite.config.ts, tsconfig*.json
+└── README.md
 ```
 
 ### Where to put new code
@@ -486,48 +196,62 @@ digicon/
 - **Reusable UI primitives:** `src/components/ui/`
 - **DigiCon-specific domain components:** `src/components/card/`, or another domain folder under `src/components/`
 - **Cross-cutting application services:** `src/lib/`
-- **Browser-safe configuration:** `src/config/`
 - **Product copy/content:** `src/content/`
-- **Database changes:** `supabase/migrations/`
-- **Trusted server operations:** `supabase/functions/` and SQL RPCs
-- **Database behavior tests:** `supabase/tests/`
+- **API endpoints and business rules:** `backend/routers/` and `backend/lib/`
+- **API tests:** `backend/tests/`
+- **Frontend unit tests:** next to the code as `*.test.ts` (vitest)
 - **Build/deployment checks:** `scripts/` and `.github/workflows/`
 
-Avoid putting business rules directly inside large page components when a rule can be expressed as a reusable domain contract.
+Avoid putting business rules directly inside large page components when a rule can be expressed as a reusable domain contract or enforced by the API.
 
 ## 6. Routes
+
+Defined in `src/App.tsx`; the router basename comes from `BASE_URL` (GitHub Pages serves the app under `/digicon/`).
 
 | Route | Access | Purpose |
 |---|---|---|
 | `/` | Public | Landing experience |
-| `/auth` | Public | Sign in, sign up, password reset |
-| `/c/:cardId` | Public | Public DigiCon identity |
-| `/dashboard` | Authenticated | Networking overview and KPIs |
-| `/cards` | Authenticated | Create, edit, share and manage cards |
-| `/contacts` | Authenticated | Manage captured relationships |
+| `/login`, `/signup` | Public | Sign in and sign up (Supabase Auth) |
+| `/pricing` | Public | Plans from the API; paid calls to action go to `/billing` |
+| `/c/:slug` | Public | Public DigiCon identity and connect form |
+| `/support`, `/blog`, `/blog/:slug`, `/resources/five-minute-networking-tracker` | Public | Support and content |
+| `/about`, `/faq`, `/use-cases`, `/resources`, `/terms`, `/privacy`, `/cookies`, `/accessibility` | Public | Information pages |
+| `/onboarding` | Authenticated | First-run setup |
+| `/dashboard` | Authenticated | Networking overview |
+| `/cards`, `/cards/new`, `/cards/:cardId` | Authenticated | List, create and edit cards |
+| `/share` | Authenticated | Share surfaces |
+| `/contacts`, `/contacts/:relId` | Authenticated | Connections (Relationship Workspace) |
+| `/followups`, `/crm` | Authenticated | Follow-ups and pipeline view |
 | `/analytics` | Authenticated | Networking analytics |
-| `/eco` | Authenticated | Environmental impact and badges |
-| `/settings` | Authenticated | Account and subscription settings |
+| `/wallet`, `/landing-pwa` | Authenticated | Wallet export and landing PWA |
+| `/settings` | Authenticated | Account settings |
+| `/billing`, `/checkout`, `/payment/success`, `/payment/cancel` | Authenticated | Stripe Checkout flow |
+| `/admin` | Admin | Admin panels and blog editor |
+| `/tools` | Admin | Internal tools |
 
-Protected pages are wrapped by `ProtectedRoute` and `AppLayout`.
+Protected pages are wrapped by `Protected` (`src/components/layout/Layouts.tsx`). It waits for session and account state, redirects signed-out users, sends users who have not onboarded to `/onboarding`, restricts admin pages, and shows a retry screen when the account cannot be loaded.
 
-Unknown routes currently redirect to `/`.
+Unknown routes render the landing page.
 
 ## 7. Core domain model
 
+Stored in MongoDB collections owned by the API: `users`, `cards`, `relationships`, `interactions`, `followups`, `payment_transactions`, `blog_posts`.
+
 ### Identity
 
-A `business_cards` row represents a professional identity that can be rendered publicly and shared through a stable URL.
+A `cards` document represents a professional identity that can be rendered publicly and shared through a stable slug URL (`/c/:slug`).
 
-### Contact
+### Connection (relationship)
 
-A `contacts` row represents a person captured into the user's relationship space. It currently stores identity information, relationship status, notes, source, consent, and CRM synchronization state.
+A `relationships` document represents a person captured into the user's workspace: identity details, where and when you met, status, notes, tags, interest, health score, last interaction, and next action. Manually added connections have source `manual`; public-card captures arrive through `POST /api/public/cards/{slug}/connect`.
 
-### Connection
+### Interactions and follow-ups
 
-The current system captures the result of a connection but does not yet model every interaction as a first-class append-only event.
+`interactions` record what happened with a connection (append-only from the API). `followups` hold dated tasks that can be completed. The Relationship Workspace pages read and write these through the API.
 
-The preferred future model is:
+### Future event model
+
+The system does not yet model every action (shares, views, status changes) as a first-class append-only event. The preferred future model is:
 
 ```text
 relationship_events
@@ -561,64 +285,49 @@ website_clicked
 
 This event layer should become the foundation for analytics, reminders, auditability, and relationship intelligence.
 
-### Relationship
-
-The product direction is to evolve from a flat contact record toward a relationship record containing:
-
-- how and where the people met;
-- interaction history;
-- relationship status;
-- ownership;
-- notes/context;
-- next action;
-- last interaction;
-- future follow-up.
-
-This is the core product differentiator.
-
 ## 8. Entitlements and monetization
 
-The current entitlement policy lives in `src/lib/entitlements.ts`.
+Plan state lives in the API (`users.plan`: `free`, `pro`, `business`). The API enforces it in `backend/lib/auth.py`:
 
-The current free Startup policy is:
+- free plan: up to two cards (`FREE_LIMITS`); `POST /api/cards` returns `402` beyond that;
+- paid features (`PAID_FEATURES`): `analytics`, `export`, `wallet`, `landing_pwa`, `crm_pipeline`, `multi_card`. Today only `analytics` (`GET /api/analytics`) and `export` (`GET /api/cards/{id}/export`) are gated by `require_feature`; the others are listed but not gated (see Open items);
+- `GET /api/entitlements` reports the feature matrix.
 
-- up to two cards;
-- two completed edits per card;
-- wallet export requires an active paid plan;
-- active paid plans bypass Startup limits.
-
-The architectural rule is:
+`src/lib/entitlements.ts` is a UX helper that mirrors these rules in the browser. The architectural rule is:
 
 > **The client can explain a capability; the server must enforce it.**
 
-### Canonical subscription vocabulary
+### Payments
 
-```text
-plan:
-  startup | starter | growth | enterprise
+Payments use the official `stripe` SDK in `backend/routers/payments.py`:
 
-status:
-  active | approval_pending | suspended | cancelled | expired
-```
+- the server holds the price book (`PLANS`: `pro_monthly` at $11, `pro_yearly` at $111); the client sends only a plan id;
+- `POST /api/payments/checkout` creates a one-time Stripe Checkout card payment (`payment_method_types=["card"]`). `origin_url` is the SPA URL including its base path (e.g. `https://example.github.io/digicon`); its scheme and host must be in `FRONTEND_ORIGINS`, and the path is kept for the success and cancel URLs;
+- `GET /api/payments/status/{session_id}` reports payment state;
+- `POST /api/webhook/stripe` is verified with `STRIPE_WEBHOOK_SECRET` and grants the plan on a paid `checkout.session.completed` or `checkout.session.async_payment_succeeded`;
+- `GET /api/payments/plans` feeds the Pricing page, which sends paid calls to action to `/billing`.
 
-Stripe and PayPal provider-specific states should be normalized before entering the application subscription model.
+A successful payment sets the plan permanently: there is no subscription renewal or expiry. PayPal is not supported by the API.
+
+### Plan vocabulary
+
+The API uses `free | pro | business`. The frontend plan ids (`startup | starter | growth | enterprise`) are legacy; `src/lib/account.ts` maps `pro` to `growth` and `business` to `enterprise` as an interim measure.
 
 ## 9. API and backend contracts
 
-DigiCon does not currently expose a single standalone REST API specification.
+The API is a FastAPI app (`backend/server.py`) with every route under `/api`. Interactive docs are served by FastAPI at `/docs` when the backend runs. Routers:
 
-The backend contract is composed of:
+| Router | Routes |
+|---|---|
+| `auth` | `GET /auth/me`, `POST /auth/onboarding`, `PATCH /auth/profile`; legacy `POST /auth/signup`, `/auth/login` (development only, `404` elsewhere), `/auth/logout` |
+| `cards` | `GET/POST /cards`, `PUT/DELETE /cards/{id}`, `GET /cards/{id}/export`; public: `GET /public/cards/{slug}`, `/qr.png` (encodes `PUBLIC_APP_URL`), `/vcard` (published cards only) and `POST /public/cards/{slug}/connect` |
+| `relationships` | `/relationships` CRUD, `/relationships/{id}/interactions` |
+| `followups` | `/followups` list, create, patch, delete |
+| `insights` | `GET /dashboard`, `GET /analytics` |
+| `content` | `GET /posts`, `GET /posts/{slug}`, `GET /entitlements`, admin routes under `/admin` |
+| `payments` | `GET /payments/plans`, `POST /payments/checkout`, `GET /payments/status/{id}`, `POST /webhook/stripe` |
 
-- Supabase table/view access;
-- SQL RPCs;
-- Edge Functions.
-
-For that reason, API documentation belongs in the developer documentation, but it must document the **real current contract** rather than invent an OpenAPI API that does not exist.
-
-See:
-
-- [`docs/DEVELOPER.md`](docs/DEVELOPER.md)
-- [`docs/API.md`](docs/API.md)
+Authenticated routes accept `Authorization: Bearer <Supabase access token>`. See `backend/routers/` for exact request and response models.
 
 ### API design rule
 
@@ -629,7 +338,7 @@ UI
  ↓
 Domain contract
  ↓
-Trusted RPC / Edge Function
+API endpoint (authoritative checks)
  ↓
 Database mutation
 ```
@@ -638,9 +347,7 @@ Security-sensitive business logic must not live only inside React components.
 
 ### Public versus authenticated data
 
-Public card reads should use the constrained public-card projection.
-
-Authenticated queries remain owner-scoped and protected by RLS.
+Public card reads use the constrained `PublicCard` response model. Authenticated queries are scoped to the signed-in user's id.
 
 ## 10. Security model
 
@@ -652,28 +359,29 @@ Only `VITE_*` variables are exposed to the browser bundle.
 
 Never expose:
 
-- service-role keys;
-- wallet signing keys;
-- payment-provider secrets;
-- other server-only credentials.
+- Stripe secret or webhook keys;
+- `JWT_SECRET`, database URLs or other server-only credentials;
+- wallet signing keys.
 
 ### Authentication
 
-Supabase Auth is the canonical application identity provider.
+Supabase Auth is the identity provider. The API validates each bearer token against Supabase (`/auth/v1/user`) and never trusts it locally.
 
-### Row Level Security
+### Production configuration
 
-RLS forms part of the authorization model.
+The backend refuses to start in production (`APP_ENV=production`) when `JWT_SECRET` is missing or is the old public development value, when `CORS_ORIGINS` or `FRONTEND_ORIGINS` is missing or contains `*`, when `PUBLIC_APP_URL` is missing or not `https://`, or when `SUPABASE_URL` or `SUPABASE_ANON_KEY` is missing. An `APP_ENV` other than `production` or `development` also stops startup. `seed.py` refuses to run in production.
 
-Security tests should execute under the role being tested; superuser/table-owner execution can bypass policies and create false confidence.
+### Authorization
 
-### Storage
+Every relationship, follow-up and card query is scoped to the authenticated user. Admin routes require the `super_admin` role. Paid features return `402` for free users.
 
-Card-photo paths should be owner-scoped.
+### Payments
+
+The webhook is verified with `STRIPE_WEBHOOK_SECRET`; the price book is server-side so clients cannot choose an amount.
 
 ### Public data
 
-Anonymous users should see only the intended public-card projection.
+Anonymous users see only the public-card projection and can submit the connect form for a card.
 
 ### CSV export
 
@@ -681,7 +389,7 @@ CSV output must safely escape quotes and guard against spreadsheet formula injec
 
 ### HTTP security
 
-Deployment configuration includes baseline security headers and CSP. Changes to third-party integrations must be reflected in CSP and verified in production.
+`netlify.toml` sets baseline security headers and a CSP. Changes to third-party integrations, including a separate API origin, must be reflected in the CSP and verified in production.
 
 ## 11. Accessibility and UX principles
 
@@ -719,135 +427,129 @@ Every new flow should preserve:
 
 ## 12. Environment variables
 
-Start from `.env.example`.
+There is no `.env.example` file; use these tables. The backend loads `backend/.env` if present.
 
-### Browser configuration
+### Frontend (build-time, `VITE_*`)
 
 | Variable | Required | Purpose |
 |---|---:|---|
-| `VITE_SUPABASE_URL` | Yes | Supabase project URL |
-| `VITE_SUPABASE_ANON_KEY` | Yes | Supabase public/anonymous key |
-| `VITE_PUBLIC_APP_URL` | No | Canonical origin for share URLs and QR codes |
-| `VITE_PAYPAL_CLIENT_ID` | No | Public PayPal client identifier |
-| `VITE_PAYPAL_ENVIRONMENT` | No | PayPal environment selector |
-| `VITE_SENTRY_DSN` | No | Client error tracking |
-| `VITE_GA_MEASUREMENT_ID` | No | Analytics measurement identifier |
-| `VITE_APP_ENV` | No | Environment marker |
+| `VITE_SUPABASE_URL` | Yes | Supabase project URL (auth) |
+| `VITE_SUPABASE_ANON_KEY` | Yes | Supabase public/anon key |
+| `VITE_API_BASE_URL` | No | Origin of the API, no trailing `/api`. Empty means same origin (`/api`) |
+| `VITE_PUBLIC_APP_URL` | No | Canonical origin for share URLs and QR codes in legacy wallet code (`src/lib/wallet.ts`, unrouted `CardsPage`) |
+| `VITE_STRIPE_TEST_MODE` | No | `true` shows the Stripe test-card hint on checkout outside `npm run dev` |
+| `VITE_PAYPAL_CLIENT_ID`, `VITE_PAYPAL_ENVIRONMENT`, `VITE_STRIPE_PUBLISHABLE_KEY` | No | Read only by deprecated components (see Open items) |
 
-### Server-only configuration
+### Backend
 
-Keep these in Supabase Edge Function secrets or the equivalent secure secret store:
+| Variable | Required | Purpose |
+|---|---:|---|
+| `APP_ENV` | No | `production` or `development` (default `development`); anything else refuses to start |
+| `MONGO_URL` | Yes | MongoDB connection string (`backend/lib/db.py`) |
+| `DB_NAME` | Yes | MongoDB database name |
+| `JWT_SECRET` | Production | Signs the development-only legacy session cookie. Unset in development: a random per-process secret (with a warning) |
+| `CORS_ORIGINS` | Production | Comma-separated allowed origins; no `*` in production |
+| `FRONTEND_ORIGINS` | No | Allowed frontend origins; falls back to `CORS_ORIGINS` without `*`, then `http://localhost:3000` in development |
+| `PUBLIC_APP_URL` | Production | Where the SPA is served, origin plus base path (e.g. `https://example.github.io/digicon`); QR codes encode `{PUBLIC_APP_URL}/c/{slug}`. Development default `http://localhost:3000` |
+| `SUPABASE_URL` | Production | Used to validate bearer tokens |
+| `SUPABASE_ANON_KEY` | Production | Used to validate bearer tokens |
+| `STRIPE_API_KEY` | For payments | Without it checkout returns 503 |
+| `STRIPE_WEBHOOK_SECRET` | For payments | Verifies `POST /api/webhook/stripe` |
+| `SEED_PASSWORD` | For `seed.py` | Password for seeded demo accounts; seeding is refused in production |
 
-```text
-SUPABASE_SERVICE_ROLE_KEY
-PUBLIC_APP_URL
-WALLET_ALLOWED_ORIGINS
-
-PAYPAL_CLIENT_ID
-PAYPAL_CLIENT_SECRET
-PAYPAL_ENVIRONMENT
-PAYPAL_WEBHOOK_ID
-PAYPAL_STARTER_PLAN_ID
-PAYPAL_GROWTH_PLAN_ID
-PAYPAL_ENTERPRISE_PLAN_ID
-
-APPLE_PASS_TYPE_IDENTIFIER
-APPLE_TEAM_IDENTIFIER
-APPLE_CERTIFICATE_PEM
-APPLE_PRIVATE_KEY_PEM
-APPLE_WWDR_CERTIFICATE_PEM
-
-GOOGLE_WALLET_ISSUER_ID
-GOOGLE_WALLET_CLASS_ID
-GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL
-GOOGLE_WALLET_PRIVATE_KEY
-```
+Full detail and validation rules: `backend/lib/settings.py`.
 
 ## 13. Local development
 
-The repository currently targets Node 22+ and npm 10+.
+The tree needs Node 22+ and npm 11. npm 10 crashes on this dependency tree, so use `npx -y npm@11 ci`.
 
 ```bash
 git clone https://github.com/secretariatlivable/digicon.git
 cd digicon
-npm ci
-cp .env.example .env
+npx -y npm@11 ci
 npm run dev
 ```
 
-Useful commands:
+Backend (needs MongoDB):
 
 ```bash
-npm run dev
-npm run typecheck
-npm run lint
-npm run build
-npm run verify
+cd backend
+pip install -r requirements.txt
+# set MONGO_URL, DB_NAME, SUPABASE_URL, SUPABASE_ANON_KEY (see section 12)
+uvicorn server:app --port 8001
 ```
 
-`npm run verify` is the broad local quality gate.
-
-## 14. Database development
-
-Database changes belong in versioned migrations under `supabase/migrations/`.
-
-Migrations should be:
-
-- deterministic;
-- idempotent where practical;
-- forward-compatible with existing data;
-- explicit about constraints;
-- paired with behavioral tests when changing authorization, visibility, entitlements, or mutation integrity.
-
-Run the migration/RLS suite locally with PostgreSQL:
+Frontend commands:
 
 ```bash
-PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run.sh
+npm run dev          # Vite dev server
+npm run typecheck    # tsc -b --noEmit
+npm run lint         # oxlint
+npm test             # vitest run
+npm run build        # tsc -b && vite build
+npm run preview      # serve the build on http://localhost:4173
 ```
 
-See [`supabase/tests/README.md`](supabase/tests/README.md).
+`npm run preview` serves the production build on port 4173; add `http://localhost:4173` to the backend `FRONTEND_ORIGINS` (and `CORS_ORIGINS`) to test checkout from it.
+
+Backend tests:
+
+```bash
+pip install -r backend/requirements-dev.txt
+cd backend && python -m pytest tests -q
+```
+
+The `tests` suite runs in process against mongomock and needs no live server. See `docs/DEVELOPER.md` for details.
+
+## 14. Database
+
+MongoDB collections are created on demand by the API; there are no migrations for them. Use `backend/seed.py` (with `SEED_PASSWORD` set) for demo data and `backend/seed_blog_posts.py` for blog posts.
+
+The `supabase/` directory is legacy. It holds migrations and SQL tests from when Supabase was the data backend, plus Edge Functions that are deprecated or only used by wallet export (see Open items). The SPA still uses the Supabase `blog_posts` table (`supabase/migrations/20260903000000_blog_posts_cms.sql`). Supabase SQL tests: `PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run.sh` (see `supabase/tests/README.md`).
 
 ## 15. CI and quality gates
 
-GitHub Actions verifies the frontend and database layers.
+`.github/workflows/verify.yml` runs on pushes to `main` and on pull requests:
 
 ```text
 frontend
   ├── npm ci
-  ├── TypeScript typecheck
-  ├── ESLint
+  ├── TypeScript typecheck (tsc -b --noEmit)
+  ├── lint (oxlint)
+  ├── vitest (npm test)
   └── Vite build
 
+backend
+  └── pytest tests (Python 3.13, in process, mongomock)
+
 migrations
-  └── PostgreSQL migration + RLS assertions
+  └── PostgreSQL migration + RLS assertions (legacy Supabase SQL)
 ```
 
-The preflight script also detects unresolved aliased imports and missing runtime assets.
+`scripts/preflight.mjs` detects unresolved aliased imports and missing runtime assets.
 
 ## 16. Deployment
 
-DigiCon is a Vite SPA.
+DigiCon is two deployables: a Vite SPA and the FastAPI backend.
 
-The repository currently contains both Netlify and Vercel deployment definitions. The project should designate **one canonical production platform** and treat other deployment definitions as explicitly secondary.
+**SPA.** Definitions exist for Netlify (`netlify.toml`), Vercel (`vercel.json`) and GitHub Pages (`.github/workflows/deploy-pages.yml`, published on pushes to `main`, served under `/digicon/`). Designate one canonical production platform and treat the others as secondary. Pages builds read the repository variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_API_BASE_URL`.
 
-Before deployment:
+**API.** Run `backend/server:app` with `APP_ENV=production` and the variables in section 12. With the SPA and API on the same origin, leave `VITE_API_BASE_URL` empty. With a separate API origin:
 
-```bash
-npm run verify
-```
+1. set `VITE_API_BASE_URL` to the API origin (no trailing `/api`) in the SPA build environment;
+2. add that origin to `connect-src` and `img-src` in the `netlify.toml` CSP (QR images load from the API);
+3. list the static site's origin in the backend `CORS_ORIGINS` and `FRONTEND_ORIGINS`;
+4. set the backend `PUBLIC_APP_URL` to the SPA's URL including its base path, so QR codes open the SPA rather than the API host.
 
-Confirm:
+Before deployment, run `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` and the backend tests, then confirm:
 
-1. hosting environment variables are configured;
-2. migrations have been applied;
-3. storage buckets and policies exist;
-4. Edge Function secrets are configured;
-5. billing webhooks point to the correct environment;
-6. wallet credentials are server-only;
-7. CSP matches actual third-party integrations;
-8. `/c/:cardId` works anonymously;
-9. protected routes require authentication;
-10. entitlement limits cannot be bypassed through direct client calls.
+1. hosting and backend environment variables are configured;
+2. Supabase Auth redirect URLs include the deployed origin and base path (sign-up and reset emails redirect to `<base>/login`);
+3. the Stripe webhook points at `/api/webhook/stripe` and `STRIPE_WEBHOOK_SECRET` matches;
+4. the CSP matches actual third-party integrations and the API origin;
+5. `/c/:slug` works anonymously;
+6. protected routes require authentication and the API returns `401` without a token;
+7. plan limits cannot be bypassed through direct API calls.
 
 ## 17. Operational readiness
 
@@ -860,9 +562,9 @@ configuration failure
         ↓
 authentication failure
         ↓
-authorization/RLS failure
+authorization failure (401/403)
         ↓
-business-rule/entitlement failure
+business-rule/entitlement failure (402)
         ↓
 provider/webhook failure
         ↓
@@ -875,9 +577,8 @@ User-facing errors should be actionable without leaking infrastructure details o
 
 ### P0 — Authoritative domain boundaries
 
-- Enforce card creation/edit limits server-side.
-- Centralize subscription-to-entitlement resolution.
-- Keep Stripe/PayPal provider states behind billing adapters.
+- Keep card limits and paid-feature checks enforced in the API.
+- Decide the billing model (renewal and expiry) beyond one-time payments.
 - Keep public-card access behind a constrained projection.
 
 ### P1 — Relationship infrastructure
@@ -945,11 +646,12 @@ Significant architectural changes should update ADRs/developer documentation ins
 Before opening a pull request:
 
 ```bash
-npm ci
-npm run verify
+npx -y npm@11 ci
+npm run typecheck && npm run lint && npm test && npm run build
+cd backend && python -m pytest tests -q
 ```
 
-For schema/security changes:
+For changes to the legacy Supabase SQL:
 
 ```bash
 PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run.sh
@@ -959,7 +661,7 @@ A PR should explain:
 
 - the user/business outcome;
 - the changed domain contract;
-- data/API/RLS implications;
+- data/API/authorization implications;
 - how behavior was tested;
 - whether documentation or environment configuration changed.
 
@@ -969,13 +671,35 @@ Prefer small, coherent changes that preserve a green verification pipeline.
 
 | Document | Purpose |
 |---|---|
-| `README.md` | Product, architecture, setup, quality and contribution overview |
-| `docs/DEVELOPER.md` | Detailed developer handbook and architecture conventions |
-| `docs/API.md` | Current backend/API/RPC/Edge Function contract |
-| `supabase/tests/README.md` | Database/RLS testing methodology |
-| `supabase/migrations/` | Executable database history |
-| `.env.example` | Browser/server environment boundary |
+| `README.md` | Product, architecture, setup, quality and open items |
+| `docs/DEVELOPER.md` | Developer handbook and architecture conventions |
+| `memory/SPEC.md` | Living product and stack spec |
+| `backend/lib/settings.py` | Authoritative backend environment settings |
+| `backend/BLOG_PUBLISHING.md` | Blog publishing notes |
+| `supabase/tests/README.md` | Legacy database/RLS testing methodology |
 | `.github/workflows/verify.yml` | CI quality gates |
+
+## Open items
+
+Known gaps on this branch. Each is a fact about the code, not a plan.
+
+- Seven page files are not routed: `CardsPage`, `ContactsPage`, `SettingsPage`, `AnalyticsPage`, `EcoPage`, `Home`, `Dashboard` (kept by decision). `SettingsPage` and `AppLayout` still read the Supabase profile, which is now always null.
+- Deprecated and not used by the app's pricing or onboarding path: `supabase/functions/paypal-*` and the Supabase Stripe flow, `src/components/StripeCheckoutButton.tsx`, `PayPalSubscriptionButton.tsx`, `DigiConPayPalProvider.tsx` and the `src/config/paypalPlans.ts` / `stripePlans.ts` tier catalogue. `StripeCheckoutButton`, `PayPalSubscriptionButton` and `DigiConPayPalProvider` are not imported anywhere in `src/`. `src/lib/cardMutations.ts` (Supabase RPCs) is also not imported anywhere. The type `DigiConPlanId` from `paypalPlans.ts` is still imported by `entitlements.ts`, `Pricing.tsx` and `UpgradeRequiredDialog.tsx`.
+- PayPal is not supported by the API.
+- `src/pages/WalletExport.tsx` still calls the Supabase Edge Functions `apple-wallet-pass` and `google-wallet-pass`, which check Supabase state, not the API plan. The API `export_card` returns a vCard link and QR only, with no signed wallet pass, and `walletUpgradeMessage` copy still promises Apple Wallet.
+- Interim plan mapping in the frontend: API `pro` maps to `growth` and `business` to `enterprise` (`src/lib/account.ts`). `UpgradeRequiredDialog` and `suggestedPlan` still name legacy tiers.
+- A one-time Stripe payment grants the plan permanently; there is no renewal or expiry.
+- `landing_pwa` and `crm_pipeline` are listed as paid features but nothing in the backend gates them.
+- There is no unique index on `payment_transactions.session_id`.
+- Seeded demo accounts: rotate any password previously used (the old hard-coded one) and set `SEED_PASSWORD`.
+- Language preference is stored per browser (`localStorage`), not per account.
+- The scope of the Eco feature and a consent checkbox on public-card contact capture (Philippine Data Privacy Act) are undecided product items.
+- Stale-tab chunk errors after a deploy show the error screen with Reload; there is no automatic self-heal yet.
+- The blog UI still reads and writes the Supabase `blog_posts` table directly rather than the API `/api/posts` routes.
+- Two accessibility settings systems: the visible `src/a11y/AccessibilityBar.tsx` (key `digicon-accessibility-preferences`, `data-accessibility-*` attributes) and `src/lib/a11y.tsx` (`useA11y`, key `digicon.a11y.v1`, `a11y-*` classes with no CSS). Its panel `AccessibilityTools` is not rendered, so the bar's Reduce motion never reaches AuthPage's `calm`; `src/a11y/a11y.ts` is an unused third provider.
+- The unused `StripeCheckoutButton.tsx` and `PayPalSubscriptionButton.tsx` build return URLs from `window.location.origin`, dropping the deploy base path (`/digicon/`).
+- Cross-origin QR download: with a separate API origin, the `download` attribute on the "Download QR image" link (`src/pages/WalletExport.tsx`) is ignored by browsers, so the PNG opens in a new tab instead of downloading.
+- `scripts/check-repo-complete.sh` lists `docs/stripe-setup.md`, which does not exist in the repository.
 
 ## Final principle
 

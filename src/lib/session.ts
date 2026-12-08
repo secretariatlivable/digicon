@@ -1,8 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 
-export const meKey = ["auth", "me"] as const;
-
 /**
  * TanStack Query session helpers.
  *
@@ -22,7 +20,6 @@ export function useSession() {
       const { error } = await supabase.auth.signOut();
       if (error) console.error("[DigiCon] Sign out failed:", error);
       qc.clear();
-      qc.setQueryData(meKey, null);
     },
   };
 }

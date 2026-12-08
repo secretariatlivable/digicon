@@ -21,9 +21,11 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 // Supabase Auth is the single browser authentication source of truth.
+import { guardDecision } from "@/lib/account";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import AppShell from "@/components/layout/AppShell";
+import { AccountUnavailable } from "@/components/layout/AccountUnavailable";
 
 const PUBLIC_LINKS = [
   { to: "/pricing", label: "Pricing" },
@@ -203,10 +205,20 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 }
 
 export function Protected({ children, adminOnly = false, bare = false }: { children: ReactNode; adminOnly?: boolean; bare?: boolean }) {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, session, isAdmin, loading, accountError } = useAuth();
   const location = useLocation();
 
-  if (loading) {
+  const decision = guardDecision({
+    loading,
+    hasSession: Boolean(session),
+    hasUser: Boolean(user),
+    accountError,
+    needsOnboarding: Boolean(user && !user.onboarded && location.pathname !== "/onboarding"),
+    adminOnly,
+    isAdmin,
+  });
+
+  if (decision === "loading") {
     return (
       <div className="min-h-screen px-4 pb-24 pt-24">
         <div className="mx-auto max-w-md">
@@ -216,15 +228,19 @@ export function Protected({ children, adminOnly = false, bare = false }: { child
     );
   }
 
-  if (!user) {
+  if (decision === "degraded") {
+    return <AccountUnavailable />;
+  }
+
+  if (decision === "login") {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  if (!user.onboarded && location.pathname !== "/onboarding") {
+  if (decision === "onboarding") {
     return <Navigate to="/onboarding" replace />;
   }
 
-  if (adminOnly && !isAdmin) {
+  if (decision === "forbidden") {
     return <Navigate to="/dashboard" replace />;
   }
 

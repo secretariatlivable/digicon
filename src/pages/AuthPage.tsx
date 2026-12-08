@@ -15,6 +15,7 @@ import { useA11y } from '@/lib/a11y';
 import { usePrefersReducedMotion } from '@/lib/motion';
 import { translate, type TranslationKey } from '@/lib/i18n';
 import { DigiConLogo } from '@/components/brand/DigiConLogo';
+import { AccountUnavailable } from '@/components/layout/AccountUnavailable';
 import {
   GlassButton,
   GlassCard,
@@ -37,7 +38,7 @@ function safeReturnTo(value: string | null): string {
 export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { session, loading, signIn, signUp, sendPasswordReset } = useAuth();
+  const { user, session, accountError, loading, signIn, signUp, sendPasswordReset } = useAuth();
   const [lang] = useLanguage();
   const { settings } = useA11y();
   const reducedMotion = usePrefersReducedMotion();
@@ -67,8 +68,8 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
   const returnTo = safeReturnTo(params.get('returnTo'));
 
   useEffect(() => {
-    if (!loading && session) navigate(returnTo, { replace: true });
-  }, [loading, session, navigate, returnTo]);
+    if (!loading && user) navigate(returnTo, { replace: true });
+  }, [loading, user, navigate, returnTo]);
 
   // Move focus to the heading on mode switch so screen-reader users are
   // informed they are looking at a different form.
@@ -160,6 +161,12 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
         <span className="sr-only">{t('common.loading')}</span>
       </main>
     );
+  }
+
+  // Signed in with Supabase but the DigiCon account could not be loaded: without this the
+  // form would stay on screen with no feedback and no way forward.
+  if (session && accountError) {
+    return <AccountUnavailable />;
   }
 
   const heading =
