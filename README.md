@@ -367,6 +367,8 @@ Never expose:
 
 Supabase Auth is the identity provider. The API validates each bearer token against Supabase (`/auth/v1/user`) and never trusts it locally.
 
+Supabase also sends every auth email (sign-up confirmation, password reset). Production needs custom SMTP and the right redirect URLs in the Supabase dashboard, or most new users never get a confirmation email: see [docs/auth-email.md](docs/auth-email.md).
+
 ### Production configuration
 
 The backend refuses to start in production (`APP_ENV=production`) when `JWT_SECRET` is missing or is the old public development value, when `CORS_ORIGINS` or `FRONTEND_ORIGINS` is missing or contains `*`, when `PUBLIC_APP_URL` is missing or not `https://`, or when `SUPABASE_URL` or `SUPABASE_ANON_KEY` is missing. An `APP_ENV` other than `production` or `development` also stops startup. `seed.py` refuses to run in production.
@@ -427,7 +429,7 @@ Every new flow should preserve:
 
 ## 12. Environment variables
 
-There is no `.env.example` file; use these tables. The backend loads `backend/.env` if present.
+The frontend variables are listed in `.env.example` (copy it to `.env`). The backend loads `backend/.env` if present.
 
 ### Frontend (build-time, `VITE_*`)
 
