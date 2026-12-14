@@ -26,6 +26,11 @@ import { apiGet, appUrl } from "@/lib/api";
 import { toAccountState, type AccountState, type MeResponse } from "@/lib/account";
 import type { Language } from "@/lib/i18n";
 import { queryClient } from "@/lib/queryClient";
+import {
+  classifyEmailSendError,
+  classifySignUp,
+  type SignUpErrorCode,
+} from "@/lib/signupResult";
 
 /**
  * Normalized user shape consumed by the application.
@@ -64,8 +69,18 @@ export type AuthContextType = {
     password: string,
     fullName: string,
     companyName: string,
-  ) => Promise<{ error: string | null; needsEmailConfirmation: boolean }>;
-  sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
+  ) => Promise<{
+    error: string | null;
+    errorCode: SignUpErrorCode | null;
+    needsEmailConfirmation: boolean;
+  }>;
+  /** Re-sends the sign-up confirmation email for an unconfirmed address. */
+  resendConfirmation: (
+    email: string,
+  ) => Promise<{ error: string | null; errorCode: SignUpErrorCode | null }>;
+  sendPasswordReset: (
+    email: string,
+  ) => Promise<{ error: string | null; errorCode: SignUpErrorCode | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 };
@@ -165,21 +180,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
       });
 
-      if (error) return { error: error.message, needsEmailConfirmation: false };
-
-      return {
-        error: null,
-        needsEmailConfirmation: Boolean(data.user && !data.session),
-      };
+      return classifySignUp(data, error);
     },
     [],
   );
+
+  const resendConfirmation = useCallback(async (email: string) => {
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: email.trim(),
+      options: { emailRedirectTo: appUrl("/login") },
+    });
+    if (!error) return { error: null, errorCode: null };
+    const errorCode = classifyEmailSendError(error);
+    return { error: errorCode ? null : error.message, errorCode };
+  }, []);
 
   const sendPasswordReset = useCallback(async (email: string) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: appUrl("/login?mode=reset"),
     });
-    return { error: error?.message ?? null };
+    if (!error) return { error: null, errorCode: null };
+    const errorCode = classifyEmailSendError(error);
+    return { error: errorCode ? null : error.message, errorCode };
   }, []);
 
   const signOut = useCallback(async () => {
@@ -213,6 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading: !sessionResolved || resolvedFor !== (session?.user?.id ?? ""),
       signIn,
       signUp,
+      resendConfirmation,
       sendPasswordReset,
       signOut,
       refreshProfile,
@@ -225,6 +249,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accountError,
       signIn,
       signUp,
+      resendConfirmation,
       sendPasswordReset,
       signOut,
       refreshProfile,

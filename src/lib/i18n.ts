@@ -107,6 +107,13 @@ export type TranslationKey =
   | 'auth.errorPasswordLength'
   | 'auth.errorRequiredName'
   | 'auth.confirmEmail'
+  | 'auth.errorAccountExists'
+  | 'auth.errorEmailRateLimit'
+  | 'auth.errorEmailSendFailed'
+  | 'auth.noEmailYet'
+  | 'auth.resendConfirmation'
+  | 'auth.resendingConfirmation'
+  | 'auth.confirmationResent'
   | 'dashboard.welcome'
   | 'dashboard.cardsShared'
   | 'dashboard.contactsCaptured'
@@ -344,6 +351,13 @@ const en: Record<TranslationKey, string> = {
   'auth.errorPasswordLength': 'Your password must be at least {0} characters.',
   'auth.errorRequiredName': 'Enter your full name.',
   'auth.confirmEmail': 'Check your inbox and confirm your email address to finish creating your DigiCon account.',
+  'auth.errorAccountExists': 'An account with this email already exists. Sign in instead, or use “Forgot your password?” to reset it.',
+  'auth.errorEmailRateLimit': 'Too many emails were sent to this address recently. Wait a few minutes, then try again.',
+  'auth.errorEmailSendFailed': 'We could not send the email just now. Please try again shortly, or contact support if it keeps happening.',
+  'auth.noEmailYet': 'No email after a few minutes? Check your spam or promotions folder, or send it again.',
+  'auth.resendConfirmation': 'Resend confirmation email',
+  'auth.resendingConfirmation': 'Sending...',
+  'auth.confirmationResent': 'We sent a new confirmation link. It can take a minute or two to arrive.',
 
   'dashboard.welcome': 'Welcome back',
   'dashboard.cardsShared': 'Cards Shared',
@@ -586,6 +600,13 @@ const fil: Record<TranslationKey, string> = {
   'auth.errorPasswordLength': 'Ang password ay dapat hindi bababa sa {0} characters.',
   'auth.errorRequiredName': 'Ilagay ang iyong buong pangalan.',
   'auth.confirmEmail': 'Tingnan ang iyong inbox at kumpirmahin ang email address para matapos ang pag-gawa ng account.',
+  'auth.errorAccountExists': 'May account na gamit ang email na ito. Mag-sign in na lang, o gamitin ang “Nakalimutan ang password?” para i-reset ito.',
+  'auth.errorEmailRateLimit': 'Masyadong maraming email ang naipadala sa address na ito kamakailan. Maghintay ng ilang minuto, saka subukan ulit.',
+  'auth.errorEmailSendFailed': 'Hindi namin maipadala ang email ngayon. Subukan ulit mamaya, o makipag-ugnayan sa support kung patuloy itong nangyayari.',
+  'auth.noEmailYet': 'Wala pa ring email pagkalipas ng ilang minuto? Tingnan ang spam o promotions folder, o ipadala ulit.',
+  'auth.resendConfirmation': 'Ipadala ulit ang confirmation email',
+  'auth.resendingConfirmation': 'Ipinapadala...',
+  'auth.confirmationResent': 'Nagpadala kami ng bagong confirmation link. Maaaring tumagal ng isa o dalawang minuto bago ito dumating.',
 
   'dashboard.welcome': 'Maligayang pagbabalik',
   'dashboard.cardsShared': 'Naibahaging Card',

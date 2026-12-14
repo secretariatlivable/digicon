@@ -14,6 +14,7 @@ import { useAuth, useLanguage } from '@/lib/auth';
 import { useA11y } from '@/lib/a11y';
 import { usePrefersReducedMotion } from '@/lib/motion';
 import { translate, type TranslationKey } from '@/lib/i18n';
+import type { SignUpErrorCode } from '@/lib/signupResult';
 import { DigiConLogo } from '@/components/brand/DigiConLogo';
 import { AccountUnavailable } from '@/components/layout/AccountUnavailable';
 import {
@@ -28,6 +29,12 @@ type Mode = 'signin' | 'signup' | 'reset';
 
 const MIN_PASSWORD_LENGTH = 8;
 
+const ERROR_KEYS: Record<SignUpErrorCode, TranslationKey> = {
+  account_exists: 'auth.errorAccountExists',
+  email_rate_limit: 'auth.errorEmailRateLimit',
+  email_send_failed: 'auth.errorEmailSendFailed',
+};
+
 /** Only same-origin, non-protocol-relative paths are accepted. */
 function safeReturnTo(value: string | null): string {
   if (!value) return '/dashboard';
@@ -38,7 +45,16 @@ function safeReturnTo(value: string | null): string {
 export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { user, session, accountError, loading, signIn, signUp, sendPasswordReset } = useAuth();
+  const {
+    user,
+    session,
+    accountError,
+    loading,
+    signIn,
+    signUp,
+    resendConfirmation,
+    sendPasswordReset,
+  } = useAuth();
   const [lang] = useLanguage();
   const { settings } = useA11y();
   const reducedMotion = usePrefersReducedMotion();
@@ -46,6 +62,8 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const t = (key: TranslationKey) => translate(key, lang);
+  const errorText = (code: SignUpErrorCode | null, fallback: string | null) =>
+    code ? t(ERROR_KEYS[code]) : fallback;
 
   const initialMode = useMemo<Mode>(() => {
     const raw = params.get('mode');
@@ -62,6 +80,9 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Address that still needs its confirmation email; shows the resend control.
+  const [pendingConfirmation, setPendingConfirmation] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
 
   useEffect(() => setMode(initialMode), [initialMode]);
 
@@ -83,12 +104,28 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
     setMode(next);
     setError(null);
     setNotice(null);
+    setPendingConfirmation(null);
+  };
+
+  const handleResend = async () => {
+    if (!pendingConfirmation) return;
+    setResending(true);
+    setError(null);
+    try {
+      const { error: resendError, errorCode } = await resendConfirmation(pendingConfirmation);
+      const message = errorText(errorCode, resendError);
+      if (message) setError(message);
+      else setNotice(t('auth.confirmationResent'));
+    } finally {
+      setResending(false);
+    }
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
     setNotice(null);
+    setPendingConfirmation(null);
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -115,28 +152,36 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
 
     try {
       if (mode === 'reset') {
-        const { error: resetError } = await sendPasswordReset(trimmedEmail);
-        if (resetError) throw new Error(resetError);
+        const { error: resetError, errorCode } = await sendPasswordReset(trimmedEmail);
+        const message = errorText(errorCode, resetError);
+        if (message) throw new Error(message);
         setNotice(t('auth.resetSent'));
         return;
       }
 
       if (mode === 'signin') {
         const { error: signInError } = await signIn(trimmedEmail, password);
+        // An unconfirmed account usually means the confirmation email never arrived:
+        // offer to send it again instead of leaving the person stuck.
+        if (signInError && /email not confirmed/i.test(signInError)) {
+          setPendingConfirmation(trimmedEmail);
+        }
         if (signInError) throw new Error(signInError);
         return;
       }
 
-      const { error: signUpError, needsEmailConfirmation } = await signUp(
+      const { error: signUpError, errorCode, needsEmailConfirmation } = await signUp(
         trimmedEmail,
         password,
         fullName,
         companyName,
       );
-      if (signUpError) throw new Error(signUpError);
+      const signUpMessage = errorText(errorCode, signUpError);
+      if (signUpMessage) throw new Error(signUpMessage);
 
       if (needsEmailConfirmation) {
         setNotice(t('auth.confirmEmail'));
+        setPendingConfirmation(trimmedEmail);
         setPassword('');
       }
     } catch (cause) {
@@ -313,6 +358,21 @@ export function AuthPage({ defaultMode = 'signin' }: { defaultMode?: Mode }) {
               >
                 <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
                 <span>{notice}</span>
+              </div>
+            )}
+
+            {pendingConfirmation && (
+              <div className="space-y-2 text-sm text-white/70" data-testid="auth-resend">
+                <p>{t('auth.noEmailYet')}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleResend()}
+                  disabled={resending}
+                  className="inline-flex items-center gap-2 text-white underline underline-offset-4 hover:text-white/80 disabled:opacity-60"
+                >
+                  {resending ? <Spinner className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
+                  {resending ? t('auth.resendingConfirmation') : t('auth.resendConfirmation')}
+                </button>
               </div>
             )}
 
