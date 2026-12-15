@@ -67,8 +67,8 @@ END; $$;
  */
 ALTER FUNCTION test.ok(text, boolean, text) SECURITY DEFINER;
 
-GRANT USAGE ON SCHEMA test TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION test.ok(text, boolean, text) TO anon, authenticated;
+GRANT USAGE ON SCHEMA test TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION test.ok(text, boolean, text) TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION test.must_fail(text, text, text) TO anon, authenticated;
 
 /* ================================================================== */
@@ -264,16 +264,16 @@ RESET ROLE;
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 SET ROLE authenticated;
 
--- User 1 already holds 2 cards (one active, one inactive) on the free tier.
+-- User 1 already holds 2 cards (one active, one inactive) on the free plan.
 SELECT test.must_fail(
-  'startup plan: third card is rejected server-side',
+  'free plan: third card is rejected server-side',
   $sql$INSERT INTO business_cards (user_id, full_name)
        VALUES ('11111111-1111-4111-8111-111111111111', 'Third Card')$sql$,
-  '42501'
+  'DC402'
 );
 
 -- share_count is owned by increment_card_share_count(), never the client.
-UPDATE business_cards SET share_count = 9999
+UPDATE business_cards SET share_count = 9999, views = 9999
  WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 RESET ROLE;
@@ -281,6 +281,12 @@ RESET ROLE;
 SELECT test.ok(
   'trigger: client write to share_count is ignored',
   (SELECT share_count = 0 FROM business_cards
+    WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+);
+
+SELECT test.ok(
+  'trigger: client write to views is ignored',
+  (SELECT views = 0 FROM business_cards
     WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
 );
 
@@ -296,71 +302,100 @@ UPDATE business_cards SET job_title = 'CEO'
  WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 UPDATE business_cards SET job_title = 'Managing Director'
  WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+UPDATE business_cards SET job_title = 'Chairman'
+ WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 RESET ROLE;
 
 SELECT test.ok(
   'trigger: content edits increment edit_count',
-  (SELECT edit_count = 2 FROM business_cards
+  (SELECT edit_count = 3 FROM business_cards
     WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+);
+
+SELECT test.ok(
+  'free plan: editing is not capped',
+  (SELECT job_title = 'Chairman' FROM business_cards
+    WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+);
+
+SELECT test.ok(
+  'slug: assigned to every card',
+  (SELECT count(*) = 2 FROM business_cards
+    WHERE user_id = '11111111-1111-4111-8111-111111111111' AND slug IS NOT NULL)
 );
 
 SET ROLE authenticated;
 
-SELECT test.must_fail(
-  'startup plan: third edit is rejected server-side',
-  $sql$UPDATE business_cards SET job_title = 'Chairman'
-        WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'$sql$,
-  '42501'
-);
-
 /* ================================================================== */
-/*  6. Subscriptions are not user-writable                             */
+/*  6. Plans are not user-writable                                     */
 /* ================================================================== */
 
 SELECT test.must_fail(
   'authenticated: CANNOT grant themselves a paid plan',
   $sql$INSERT INTO subscriptions
          (user_id, provider, provider_subscription_id, plan, status)
-       VALUES ('11111111-1111-4111-8111-111111111111', 'paypal', 'I-FORGED', 'growth', 'active')$sql$,
+       VALUES ('11111111-1111-4111-8111-111111111111', 'stripe', 'I-FORGED', 'growth', 'active')$sql$,
+  '42501'
+);
+
+UPDATE profiles SET plan = 'pro', role = 'admin'
+ WHERE id = '11111111-1111-4111-8111-111111111111';
+
+SELECT test.must_fail(
+  'authenticated: CANNOT call digicon_grant_payment',
+  $sql$SELECT digicon_grant_payment('cs_forged', '11111111-1111-4111-8111-111111111111', 'pro_monthly')$sql$,
   '42501'
 );
 
 RESET ROLE;
 
--- Grant a Growth plan the way the webhook would (service role / definer).
+SELECT test.ok(
+  'profiles: a user CANNOT change their own plan or role',
+  (SELECT plan = 'free' AND role = 'owner' FROM profiles
+    WHERE id = '11111111-1111-4111-8111-111111111111')
+);
+
+SELECT test.ok(
+  'active_plan_for(): defaults to free',
+  active_plan_for('22222222-2222-4222-8222-222222222222') = 'free'
+);
+
+-- Grant Pro the way the Stripe Edge Function would (service role).
+SET ROLE service_role;
+SELECT test.ok(
+  'digicon_grant_payment: first call upgrades',
+  digicon_grant_payment('cs_test_1', '11111111-1111-4111-8111-111111111111', 'pro_monthly')
+);
+SELECT test.ok(
+  'digicon_grant_payment: replay is a no-op',
+  NOT digicon_grant_payment('cs_test_1', '11111111-1111-4111-8111-111111111111', 'pro_monthly')
+);
+RESET ROLE;
+
+SELECT test.ok(
+  'digicon_grant_payment: restores the ledger row and marks it paid',
+  (SELECT payment_status = 'paid' AND amount = 11.00 FROM payment_transactions
+    WHERE session_id = 'cs_test_1')
+);
+
+SELECT test.ok(
+  'active_plan_for(): reflects the granted plan',
+  active_plan_for('11111111-1111-4111-8111-111111111111') = 'pro'
+);
+
 INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status)
-VALUES ('11111111-1111-4111-8111-111111111111', 'paypal', 'I-REAL123', 'growth', 'active');
-
-SELECT test.ok(
-  'active_plan_for(): reflects the webhook-written plan',
-  active_plan_for('11111111-1111-4111-8111-111111111111') = 'growth'
-);
-
-SELECT test.ok(
-  'active_plan_for(): defaults to startup with no subscription',
-  active_plan_for('22222222-2222-4222-8222-222222222222') = 'startup'
-);
+VALUES ('11111111-1111-4111-8111-111111111111', 'stripe', 'I-REAL123', 'growth', 'active');
 
 SET ROLE authenticated;
 
--- Growth lifts both the card cap and the edit cap.
 INSERT INTO business_cards (user_id, full_name)
-VALUES ('11111111-1111-4111-8111-111111111111', 'Third Card On Growth');
+VALUES ('11111111-1111-4111-8111-111111111111', 'Third Card On Pro');
 
 SELECT test.ok(
-  'growth plan: third card is now permitted',
+  'pro plan: third card is now permitted',
   (SELECT count(*) = 3 FROM business_cards
     WHERE user_id = '11111111-1111-4111-8111-111111111111')
-);
-
-UPDATE business_cards SET job_title = 'Chairman'
- WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-
-SELECT test.ok(
-  'growth plan: editing beyond the free limit is permitted',
-  (SELECT job_title = 'Chairman' FROM business_cards
-    WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
 );
 
 SELECT test.ok(
@@ -473,36 +508,3 @@ SELECT test.ok(
 
 RESET ROLE;
 
-/* ================================================================== */
-/*  Report                                                             */
-/* ================================================================== */
-
-\echo ''
-\echo '──────────────────────────────────────────────────────────────'
-SELECT
-  lpad(seq::text, 2) AS "#",
-  CASE WHEN passed THEN 'PASS' ELSE 'FAIL' END AS result,
-  name
-FROM test.results
-ORDER BY seq;
-
-\echo ''
-SELECT
-  count(*) FILTER (WHERE passed)       AS passed,
-  count(*) FILTER (WHERE NOT passed)   AS failed,
-  count(*)                             AS total
-FROM test.results;
-
-\echo ''
-SELECT name, detail AS failure_detail
-FROM test.results WHERE NOT passed ORDER BY seq;
-
--- Non-zero exit for CI when anything failed.
-DO $$
-DECLARE v_failed integer;
-BEGIN
-  SELECT count(*) INTO v_failed FROM test.results WHERE NOT passed;
-  IF v_failed > 0 THEN
-    RAISE EXCEPTION '% assertion(s) failed', v_failed;
-  END IF;
-END $$;

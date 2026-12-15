@@ -30,6 +30,7 @@ enabled = true
 site_url = "http://localhost:5173"
 additional_redirect_urls = [
   "http://localhost:5173/**",
+  "http://localhost:3000/**",
   "https://digicon.asilvainnovations.com/**",
   "https://digicon.ph/**",
   "https://www.digicon.ph/**",
@@ -66,6 +67,17 @@ double_confirm_changes = true
 # admin_email = "env(SMTP_ADMIN_EMAIL)"
 # sender_name = "DigiCon"
 
+# "Continue with Google" (src/lib/auth.tsx → signInWithGoogle). Locally this
+# reads the OAuth client from .env; the hosted project is configured in
+# Dashboard -> Authentication -> Sign In / Providers -> Google
+# (see docs/google-sign-in.md).
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = ""
+skip_nonce_check = false
+
 # ---------------------------------------------------------------------------
 # Edge Functions
 # ---------------------------------------------------------------------------
@@ -82,11 +94,14 @@ verify_jwt = true
 [functions.google-wallet-pass]
 verify_jwt = true
 
-[functions.paypal-create-subscription]
+[functions.stripe-checkout]
 verify_jwt = true
 
-# The PayPal webhook is the one legitimate exception: PayPal cannot present a
-# Supabase JWT. Authenticity is established by verifying PayPal's own signature
-# against PAYPAL_WEBHOOK_ID inside the handler, which is mandatory there.
-[functions.paypal-webhook]
+[functions.stripe-payment-status]
+verify_jwt = true
+
+# The Stripe webhook is the one legitimate exception: Stripe cannot present a
+# Supabase JWT. Authenticity is established by verifying the Stripe-Signature
+# header against STRIPE_WEBHOOK_SECRET inside the handler, which is mandatory.
+[functions.stripe-webhook]
 verify_jwt = false

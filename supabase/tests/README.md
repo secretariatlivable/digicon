@@ -54,8 +54,10 @@ suite proves the SQL is correct; it does not prove it behaves correctly against
 real Supabase auth, real JWT claims, or real object storage. Run the staging
 checklist in `docs/AUDIT-2026-08-28.md` as well.
 
-Edge Functions are not covered here at all — they need Apple/Google signing
-credentials and PayPal sandbox keys.
+Edge Functions are not covered here. The pure Stripe helpers they share
+(`supabase/functions/_shared/stripe.ts`: origin checks, checkout parameters,
+webhook signatures) are unit-tested by vitest in `src/lib/stripeShared.test.ts`;
+the wallet functions need Apple/Google signing credentials.
 
 ## Writing new assertions
 

@@ -58,11 +58,15 @@ done
 green "   migrations are idempotent"
 
 bold "→ Running behavioural assertions"
-if "${PSQL[@]}" -f "$HERE/01_rls_and_entitlements.sql"; then
-  green "
+# 01 creates the fixtures and the test.* harness; later files build on them;
+# 99 prints the results and exits non-zero when any assertion failed.
+for test_file in "$HERE"/[0-9][0-9]_*.sql; do
+  case "$(basename "$test_file")" in 00_*) continue ;; esac
+  if ! "${PSQL[@]}" -q -f "$test_file"; then
+    red "
+Assertions failed in $(basename "$test_file") — see the output above. Do not deploy this migration."
+    exit 1
+  fi
+done
+green "
 All assertions passed."
-else
-  red "
-Assertions failed — see the table above. Do not deploy this migration."
-  exit 1
-fi

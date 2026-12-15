@@ -76,11 +76,5 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => ({
     allowedHosts: true,
     hmr: !hotReloadDisabled,
     watch: hotReloadDisabled ? null : { usePolling: true, interval: 300 },
-    proxy: {
-      "/api": {
-        target: "http://localhost:8001",
-        changeOrigin: true,
-      },
-    },
   },
 }));
