@@ -23,6 +23,7 @@ export type MeResponse = {
   /** Optional so older payloads (and tests) without links still map. */
   website?: string;
   socials?: { label: string; url: string }[];
+  plan_expires_at?: string | null;
 };
 
 export type AccountState = {
@@ -68,6 +69,7 @@ export function toAccountState(me: MeResponse | null): AccountState {
       onboarded: me.onboarded,
       website: me.website ?? "",
       socials: me.socials ?? [],
+      plan_expires_at: me.plan_expires_at ?? null,
     },
     plan,
     isPaid,

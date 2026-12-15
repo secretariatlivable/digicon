@@ -286,8 +286,9 @@ SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111
 SET ROLE authenticated;
 
 SELECT test.ok(
-  'admin: stats count every user',
-  (SELECT (s ->> 'users')::int = 2 AND (s ->> 'paid_users')::int = 1 FROM digicon_admin_stats() s)
+  'admin: stats count every user, admins apart from paying users',
+  (SELECT (s ->> 'users')::int = 2 AND (s ->> 'admins')::int = 1 AND (s ->> 'paid_users')::int = 0
+     FROM digicon_admin_stats() s)
 );
 
 SELECT test.ok(
@@ -438,3 +439,233 @@ SELECT test.ok(
   'super admin: a user still CANNOT demote or promote themselves',
   (SELECT role = 'admin' FROM profiles WHERE id = '55555555-5555-4555-8555-555555555555')
 );
+
+/* ------------------------------------------------------------------ */
+/*  9. Paid plan terms                                                 */
+/* ------------------------------------------------------------------ */
+
+-- User 2 was moved to Pro by an admin (open-ended); reset to free for these checks.
+UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '22222222-2222-4222-8222-222222222222';
+
+SET ROLE service_role;
+SELECT digicon_grant_payment('cs_month_1', '22222222-2222-4222-8222-222222222222', 'pro_monthly');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: a monthly payment unlocks Pro for about a month',
+  (SELECT plan = 'pro' AND plan_expires_at BETWEEN now() + interval '27 days' AND now() + interval '32 days'
+     FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
+  AND active_plan_for('22222222-2222-4222-8222-222222222222') = 'pro'
+);
+
+SET ROLE service_role;
+SELECT digicon_grant_payment('cs_year_1', '22222222-2222-4222-8222-222222222222', 'pro_yearly');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: paying again extends from the current expiry, not from today',
+  (SELECT plan_expires_at > now() + interval '1 year 27 days' FROM profiles
+    WHERE id = '22222222-2222-4222-8222-222222222222')
+);
+
+UPDATE profiles SET plan_expires_at = now() - interval '1 day'
+ WHERE id = '22222222-2222-4222-8222-222222222222';
+
+SELECT test.ok(
+  'plan term: an expired Pro counts as free everywhere',
+  active_plan_for('22222222-2222-4222-8222-222222222222') = 'free'
+  AND NOT digicon_is_paid('22222222-2222-4222-8222-222222222222')
+);
+
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+SET ROLE authenticated;
+
+SELECT test.must_fail(
+  'plan term: analytics locks again after expiry',
+  $sql$SELECT digicon_analytics()$sql$,
+  'DC402'
+);
+
+UPDATE profiles SET plan_expires_at = now() + interval '10 years'
+ WHERE id = '22222222-2222-4222-8222-222222222222';
+
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: a user CANNOT extend their own expiry',
+  (SELECT plan_expires_at < now() FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
+);
+
+SET ROLE service_role;
+SELECT digicon_grant_payment('cs_month_2', '22222222-2222-4222-8222-222222222222', 'pro_monthly');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: paying after expiry starts a fresh month from today',
+  (SELECT plan_expires_at BETWEEN now() + interval '27 days' AND now() + interval '32 days'
+     FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
+);
+
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+SET ROLE authenticated;
+SELECT digicon_admin_set_plan('33333333-3333-4333-8333-333333333333', 'pro');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: an admin grant is open-ended',
+  (SELECT plan = 'pro' AND plan_expires_at IS NULL FROM profiles WHERE id = '33333333-3333-4333-8333-333333333333')
+  AND active_plan_for('33333333-3333-4333-8333-333333333333') = 'pro'
+);
+
+SET ROLE service_role;
+SELECT digicon_grant_payment('cs_month_3', '33333333-3333-4333-8333-333333333333', 'pro_monthly');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: a payment never shortens an open-ended admin grant',
+  (SELECT plan_expires_at IS NULL FROM profiles WHERE id = '33333333-3333-4333-8333-333333333333')
+);
+
+/* ------------------------------------------------------------------ */
+/*  10. Card saves with the exact columns the app writes               */
+/* ------------------------------------------------------------------ */
+
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+SET ROLE authenticated;
+
+-- PUT /cards/:id sends every column from cardRowFromInput(); edit it many times.
+UPDATE business_cards
+   SET label = 'Primary', template = 'sales', orientation = 'landscape', accent_color = '#ff8800',
+       full_name = 'Other Two', job_title = 'Partner', company = 'Other Co', bio = 'Hello',
+       phone = '+63917', email = 'other@example.com', website = 'https://other.co',
+       address = 'Cebu', photo_url = '', logo_url = '', services = ARRAY['Advisory'],
+       socials = '[{"label":"LinkedIn","url":"https://linkedin.com/in/other"}]'::jsonb,
+       booking_url = 'https://cal.com/other', is_active = true
+ WHERE user_id = '22222222-2222-4222-8222-222222222222';
+UPDATE business_cards SET job_title = 'Managing Partner' WHERE user_id = '22222222-2222-4222-8222-222222222222';
+UPDATE business_cards SET job_title = 'Chair' WHERE user_id = '22222222-2222-4222-8222-222222222222';
+UPDATE business_cards SET job_title = 'Founder' WHERE user_id = '22222222-2222-4222-8222-222222222222';
+
+SELECT test.ok(
+  'card save: the full builder payload saves, and repeated edits are not capped',
+  (SELECT job_title = 'Founder' AND template = 'sales' AND jsonb_array_length(socials) = 1
+     FROM business_cards WHERE user_id = '22222222-2222-4222-8222-222222222222')
+);
+
+SELECT test.must_fail(
+  'card links: a javascript: social link is rejected',
+  $sql$UPDATE business_cards SET socials = '[{"label":"x","url":"javascript:alert(1)"}]'::jsonb
+        WHERE user_id = '22222222-2222-4222-8222-222222222222'$sql$,
+  '23514'
+);
+
+SELECT test.must_fail(
+  'card links: a javascript: website is rejected',
+  $sql$UPDATE business_cards SET website = 'javascript:alert(1)'
+        WHERE user_id = '22222222-2222-4222-8222-222222222222'$sql$,
+  '23514'
+);
+
+-- PATCH /auth/profile with every Settings field.
+UPDATE profiles
+   SET full_name = 'Other Two', title = 'Partner', company_name = 'Other Co', phone = '+63917',
+       avatar_url = '', networking_goal = 'Win more clients', website = 'https://other.co',
+       socials = '[]'::jsonb
+ WHERE id = '22222222-2222-4222-8222-222222222222';
+
+RESET ROLE;
+
+SELECT test.ok(
+  'profile save: every Settings field saves',
+  (SELECT networking_goal = 'Win more clients' AND website = 'https://other.co'
+     FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
+);
+
+/* ------------------------------------------------------------------ */
+/*  11. Super admins always have Pro                                   */
+/* ------------------------------------------------------------------ */
+
+UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '55555555-5555-4555-8555-555555555555';
+
+SELECT test.ok(
+  'super admin: counts as Pro even on a stored free plan',
+  active_plan_for('55555555-5555-4555-8555-555555555555') = 'pro'
+  AND digicon_is_paid('55555555-5555-4555-8555-555555555555')
+);
+
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'super admin: analytics opens',
+  (SELECT jsonb_array_length(a -> 'trend') = 6 FROM digicon_analytics() a)
+);
+
+INSERT INTO business_cards (full_name, label) VALUES ('Alvin Silva', 'One'), ('Alvin Silva', 'Two'), ('Alvin Silva', 'Three');
+
+SELECT test.ok(
+  'super admin: no free card limit',
+  (SELECT count(*) = 3 FROM business_cards WHERE user_id = '55555555-5555-4555-8555-555555555555')
+);
+
+SELECT test.ok(
+  'super admin: dashboard and entitlements say Pro',
+  (SELECT d ->> 'plan' = 'pro' FROM digicon_dashboard() d)
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(digicon_entitlements()) e WHERE NOT (e ->> 'allowed')::boolean)
+);
+
+RESET ROLE;
+
+SELECT test.ok(
+  'super admin: wallet export capability is granted',
+  digicon_has_capability('55555555-5555-4555-8555-555555555555', 'wallet.export')
+);
+
+UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '33333333-3333-4333-8333-333333333333';
+
+SELECT test.ok(
+  'regular user: a non-admin on free stays free',
+  active_plan_for('33333333-3333-4333-8333-333333333333') = 'free'
+  AND NOT digicon_has_capability('33333333-3333-4333-8333-333333333333', 'wallet.export')
+);
+
+/* ------------------------------------------------------------------ */
+/*  12. Admin insight                                                  */
+/* ------------------------------------------------------------------ */
+
+RESET ROLE;
+
+SELECT test.ok(
+  'super admin: promotion stores Pro with no end date',
+  (SELECT plan = 'pro' AND plan_expires_at IS NULL FROM profiles WHERE id = '44444444-4444-4444-8444-444444444444')
+  AND active_plan_for('44444444-4444-4444-8444-444444444444') = 'pro'
+  AND digicon_is_paid('44444444-4444-4444-8444-444444444444')
+);
+
+-- Even if someone moves an admin to free, the admin keeps every paid feature.
+UPDATE profiles SET plan = 'free' WHERE id = '55555555-5555-4555-8555-555555555555';
+
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'super admin: analytics works regardless of the stored plan',
+  (SELECT jsonb_array_length(a -> 'trend') = 6 FROM digicon_analytics() a)
+);
+
+SELECT test.ok(
+  'admin stats: report Pro, onboarding and revenue',
+  (SELECT (s ->> 'paid_users')::int >= 1 AND (s ->> 'revenue_total')::numeric > 0
+          AND s ? 'onboarded_users' AND s ? 'paid_onboarded' AND s ? 'captured_via_card'
+     FROM digicon_admin_stats() s)
+);
+
+SELECT test.ok(
+  'admin users: per-account plan term, onboarding and usage counts',
+  (SELECT u ->> 'plan' = 'pro' AND u ? 'plan_expires_at' AND (u ->> 'onboarded')::boolean
+          AND (u ->> 'cards')::int = 1 AND (u ->> 'paid_total')::numeric > 0
+     FROM jsonb_array_elements(digicon_admin_users()) u
+    WHERE u ->> 'id' = '22222222-2222-4222-8222-222222222222')
+);
+
+RESET ROLE;

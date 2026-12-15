@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   cardFromRow,
   cleanProfileLinks,
+  effectivePlan,
+  errorMessage,
+  friendlyPgMessage,
+  safeHref,
   isValidUrl,
   normalizeUrl,
   cardRowFromInput,
@@ -63,12 +67,12 @@ describe("cards", () => {
 });
 
 describe("users", () => {
-  it("maps the admin role and unknown plans", () => {
+  it("maps the admin role (admins are always Pro)", () => {
     const user = userFromProfile({
       id: "u", email: "a@b.c", full_name: "A", role: "admin", plan: "growth", title: null,
       company_name: "Co", phone: null, avatar_url: null, networking_goal: null, onboarded: null,
     });
-    expect(user).toMatchObject({ role: "super_admin", plan: "free", company: "Co", onboarded: false });
+    expect(user).toMatchObject({ role: "super_admin", plan: "pro", company: "Co", onboarded: false });
   });
 
   it("only writes the profile fields that were sent, and never plan or role", () => {
@@ -135,5 +139,59 @@ describe("profile links", () => {
     expect(isValidUrl("https://")).toBe(false);
     expect(isValidUrl("https://a b.ph")).toBe(false);
     expect(isValidUrl("ftp://a.ph")).toBe(false);
+  });
+});
+
+describe("plan in force", () => {
+  const now = Date.parse("2026-12-15T00:00:00Z");
+  it("lapses a paid plan after its term, keeps open-ended grants", () => {
+    expect(effectivePlan("pro", "2027-01-15T00:00:00Z", now)).toBe("pro");
+    expect(effectivePlan("pro", "2026-12-01T00:00:00Z", now)).toBe("free");
+    expect(effectivePlan("pro", null, now)).toBe("pro");
+    expect(effectivePlan("growth", null, now)).toBe("free");
+  });
+});
+
+describe("error messages", () => {
+  it("names the field to fix for a check violation", () => {
+    expect(friendlyPgMessage({
+      code: "23514",
+      message: 'new row for relation "profiles" violates check constraint "profiles_website_check"',
+    })).toMatch(/Website must be a web address/);
+  });
+
+  it("says the database needs its migration when a column or table is missing", () => {
+    for (const code of ["PGRST204", "42703", "PGRST205", "42P01", "PGRST202"]) {
+      expect(statusForPgCode(code)).toBe(503);
+      expect(friendlyPgMessage({ code, message: "x" })).toMatch(/supabase db push/);
+    }
+  });
+
+  it("shows the reason for 4xx and 503, a fallback for other 5xx", () => {
+    expect(errorMessage({ status: 422, message: "Too long" }, "fallback")).toBe("Too long");
+    expect(errorMessage({ status: 503, message: "Run the migration" }, "fallback")).toBe("Run the migration");
+    expect(errorMessage({ status: 500, message: "stack trace" }, "fallback")).toBe("fallback");
+    expect(errorMessage(new Error("Add the name"), "fallback")).toBe("Add the name");
+  });
+});
+
+describe("safeHref", () => {
+  it("only lets http(s) links become clickable", () => {
+    expect(safeHref("https://linkedin.com/in/a")).toBe("https://linkedin.com/in/a");
+    expect(safeHref("javascript:alert(1)")).toBeUndefined();
+    expect(safeHref(" data:text/html,hi")).toBeUndefined();
+    expect(safeHref("")).toBeUndefined();
+  });
+});
+
+describe("super admin plan", () => {
+  it("an admin is always Pro in the app, with no end date shown", () => {
+    const admin = userFromProfile({
+      id: "a", email: "alvin.silva@asilvainnovations.com", full_name: "Alvin Silva", role: "admin", plan: "free",
+      title: "", company_name: "", phone: "", avatar_url: "", networking_goal: "", onboarded: true,
+      plan_expires_at: "2020-01-01T00:00:00Z",
+    });
+    expect(admin).toMatchObject({ role: "super_admin", plan: "pro", plan_expires_at: null });
+    expect(effectivePlan("free", null, Date.now(), false)).toBe("free");
   });
 });

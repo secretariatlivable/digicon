@@ -43,6 +43,13 @@ export function statusForPgCode(code: string | undefined | null): number {
       return 401;
     case "23505": // unique violation
       return 409;
+    case "42703": // undefined column
+    case "42P01": // undefined table
+    case "42883": // undefined function
+    case "PGRST202": // function not in the schema cache
+    case "PGRST204": // column not in the schema cache
+    case "PGRST205": // table not in the schema cache
+      return 503; // the database is behind the app: a migration is not applied
     case "23502":
     case "23514": // check violation (lengths, status vocabulary, …)
     case "22023":
@@ -53,6 +60,55 @@ export function statusForPgCode(code: string | undefined | null): number {
     default:
       return 500;
   }
+}
+
+const SCHEMA_BEHIND =
+  "DigiCon's database is missing an update, so this can't be saved yet. " +
+  "An administrator needs to apply the latest Supabase migrations (supabase db push).";
+
+/** Named CHECK constraints → what the person should fix. */
+const CONSTRAINT_MESSAGES: Record<string, string> = {
+  business_cards_field_lengths:
+    "Something on the card is too long or empty: the name is required (up to 80 characters), the bio up to 400.",
+  business_cards_links_check:
+    "Card links must be web addresses starting with http:// or https:// (up to 10 social links).",
+  business_cards_orientation_check: "Choose portrait or landscape for the card.",
+  profiles_field_lengths:
+    "Something in your profile is too long: name up to 80 characters, role and company up to 120, phone up to 40.",
+  profiles_website_check: "Website must be a web address starting with http:// or https://.",
+  profiles_socials_check:
+    "Social links must be web addresses starting with http:// or https://, each with a name (up to 10).",
+  relationships_field_lengths: "Something in this contact is too long. Shorten it and try again.",
+  relationships_status_check: "That status isn't one DigiCon knows.",
+  relationships_date_met_check: "Use a date like 2026-12-15 for when you met.",
+  followups_field_lengths: "The follow-up title is required (up to 160 characters).",
+};
+
+/**
+ * A message a person can act on for a Postgres/PostgREST error, instead of
+ * "Couldn't save". Our own SQL functions already raise readable messages.
+ */
+export function friendlyPgMessage(error: { code?: string; message: string }): string {
+  if (statusForPgCode(error.code) === 503) return SCHEMA_BEHIND;
+  if (error.code === "23514" || error.code === "23502") {
+    const name = /constraint "([^"]+)"/.exec(error.message)?.[1] ?? "";
+    return CONSTRAINT_MESSAGES[name] ?? "Some details don't fit the expected format. Check the fields and try again.";
+  }
+  if (error.code === "42501") return "You don't have permission to do that.";
+  if (error.code === "PGRST301" || error.code === "28000") return "Your session has expired. Please sign in again.";
+  return error.message;
+}
+
+/** The message to show for any failed save: the reason when we have one. */
+export function errorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "status" in err && typeof (err as { status: unknown }).status === "number") {
+    const status = (err as { status: number }).status;
+    const message = (err as { message?: string }).message ?? "";
+    if (status < 500 || status === 503) return message || fallback;
+    return fallback;
+  }
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
 }
 
 /* ------------------------------------------------------------------ */
@@ -73,13 +129,28 @@ export type ProfileRow = {
   onboarded: boolean | null;
   website?: string | null;
   socials?: Social[] | null;
+  plan_expires_at?: string | null;
 };
 
 export const PROFILE_COLUMNS =
   "id, email, full_name, role, plan, title, company_name, phone, avatar_url, networking_goal, onboarded, website, socials";
 
+/** The plan in force now (mirrors active_plan_for() in SQL): admins always count as Pro. */
+export function effectivePlan(
+  plan: string | null | undefined,
+  expiresAt: string | null | undefined,
+  now = Date.now(),
+  isAdmin = false,
+): User["plan"] {
+  if (isAdmin) return plan === "business" ? "business" : "pro";
+  if (plan !== "pro" && plan !== "business") return "free";
+  if (expiresAt && Date.parse(expiresAt) <= now) return "free";
+  return plan;
+}
+
 export function userFromProfile(row: ProfileRow): User {
-  const plan = row.plan === "pro" || row.plan === "business" ? row.plan : "free";
+  const isAdmin = row.role === "admin";
+  const plan = effectivePlan(row.plan, row.plan_expires_at, Date.now(), isAdmin);
   return {
     id: row.id,
     email: row.email ?? "",
@@ -94,6 +165,7 @@ export function userFromProfile(row: ProfileRow): User {
     onboarded: Boolean(row.onboarded),
     website: row.website ?? "",
     socials: (row.socials ?? []).map((s) => ({ label: s.label ?? "", url: s.url ?? "" })),
+    plan_expires_at: plan === "free" || isAdmin ? null : (row.plan_expires_at ?? null),
   };
 }
 
@@ -142,6 +214,12 @@ export function normalizeUrl(value: string): string {
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^[^:/]+:\d+(\/|$)/.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
+}
+
+/** An http(s) URL to put in an href, or undefined (renders an inert link). */
+export function safeHref(value: string | null | undefined): string | undefined {
+  const url = (value ?? "").trim();
+  return /^https?:\/\//i.test(url) && isValidUrl(url) ? url : undefined;
 }
 
 /** Mirrors the database's digicon_valid_url(): http(s), no spaces, a host. */

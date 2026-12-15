@@ -17,6 +17,8 @@ export interface User {
   website: string;
   /** Up to 10 social profiles, e.g. { label: "LinkedIn", url: "https://…" }. */
   socials: Social[];
+  /** End of a paid term (ISO); null for free or open-ended plans. */
+  plan_expires_at: string | null;
 }
 
 export interface Social {
@@ -183,15 +185,37 @@ export interface AdminUserRow {
   id: string;
   email: string;
   name: string;
+  title?: string;
+  company?: string;
   role: string;
   plan: string;
+  plan_expires_at?: string | null;
   onboarded: boolean;
+  created_at?: string;
+  cards?: number;
+  card_views?: number;
   connections: number;
+  captured_via_card?: number;
+  followups_open?: number;
+  last_active?: string | null;
+  paid_total?: number;
 }
 
 export interface AdminStats {
   users: number;
+  /** Paying (Pro/Business) accounts, admins excluded. */
   paid_users: number;
+  admins?: number;
+  onboarded_users?: number;
+  /** Paying accounts that finished onboarding. */
+  paid_onboarded?: number;
+  new_users_30d?: number;
+  pro_expiring_7d?: number;
+  revenue_total?: number;
+  revenue_30d?: number;
+  payments_30d?: number;
+  card_views?: number;
+  captured_via_card?: number;
   cards: number;
   relationships: number;
   followups: number;

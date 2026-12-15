@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiGet, apiPatch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { cleanProfileLinks, MAX_PROFILE_SOCIALS } from "@/lib/dataMappers";
+import { cleanProfileLinks, errorMessage, MAX_PROFILE_SOCIALS } from "@/lib/dataMappers";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import type { Entitlement, Social, User } from "@/types";
@@ -54,8 +54,7 @@ export default function Settings() {
       await refreshProfile();
       toast.success("Profile updated");
     },
-    onError: (err) =>
-      toast.error(err instanceof Error && !("status" in err) ? err.message : "Couldn't save your profile."),
+    onError: (err) => toast.error(errorMessage(err, "Couldn't save your profile. Please try again.")),
   });
 
   return (
@@ -187,7 +186,11 @@ export default function Settings() {
         />
         <p className="dense text-sm text-muted-foreground" data-testid="settings-plan">
           You're on the <strong className="text-foreground">{isPaid ? "Pro" : "Free"}</strong> plan.
-          {isPaid ? " All growth features are unlocked." : " Core DigiCon is yours to keep — upgrade when it becomes infrastructure."}
+          {isPaid
+            ? user?.plan_expires_at
+              ? ` All growth features are unlocked until ${new Date(user.plan_expires_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.`
+              : " All growth features are unlocked."
+            : " Core DigiCon is yours to keep — upgrade when it becomes infrastructure."}
         </p>
         <ul className="dense mt-3 grid gap-1.5 text-sm sm:grid-cols-2" data-testid="settings-entitlements">
           {entitlements.data?.map((e) => (

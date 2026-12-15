@@ -11,10 +11,10 @@ import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import {
   CARD_COLUMNS,
-  PROFILE_COLUMNS,
   cardFromRow,
   cardRowFromInput,
   followUpFromRow,
+  friendlyPgMessage,
   matchPath,
   profileUpdateFromPatch,
   relationshipFromRow,
@@ -72,7 +72,9 @@ export type RequestOptions = {
 type PgError = { code?: string; message: string; details?: string | null; hint?: string | null };
 
 function pgFail(error: PgError): never {
-  throw new ApiError(statusForPgCode(error.code), { detail: error.message, code: error.code });
+  // The raw message stays on the console for diagnosis; people get one they can act on.
+  console.error("[DigiCon] database error", error.code, error.message, error.details ?? "");
+  throw new ApiError(statusForPgCode(error.code), { detail: friendlyPgMessage(error), code: error.code });
 }
 
 /** Unwraps a PostgREST result, throwing ApiError on failure. */
@@ -114,7 +116,9 @@ async function currentUserId(): Promise<string> {
 async function getMe() {
   const userId = await currentUserId();
   const found = must(
-    await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).maybeSingle<ProfileRow>(),
+    // "*" rather than a column list: an account still loads if a newer migration
+    // (for example profile links) has not reached this database yet.
+    await supabase.from("profiles").select("*").eq("id", userId).maybeSingle<ProfileRow>(),
   );
   if (found) return userFromProfile(found);
 
@@ -133,7 +137,7 @@ async function getMe() {
         full_name: String(meta.full_name ?? meta.name ?? "").slice(0, 80),
         company_name: String(meta.company_name ?? "").slice(0, 120),
       })
-      .select(PROFILE_COLUMNS)
+      .select("*")
       .single<ProfileRow>(),
   );
   return userFromProfile(created);

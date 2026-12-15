@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { cleanProfileLinks, errorMessage, isValidUrl, normalizeUrl } from "@/lib/dataMappers";
 import { STARTUP_MAX_CARDS } from "@/lib/entitlements";
 import type { CardInput, DigitalCard } from "@/types";
 
@@ -40,7 +41,17 @@ function parseSocials(text: string): CardInput["socials"] {
     .split("\n")
     .map((line) => line.split("|"))
     .filter((parts) => parts.length === 2 && parts[0].trim() && parts[1].trim())
-    .map(([label, url]) => ({ label: label.trim(), url: url.trim() }));
+    .map(([label, url]) => ({ label: label.trim(), url: normalizeUrl(url) }));
+}
+
+/** First problem with a card's links, in words; null when they are all web addresses. */
+export function cardLinkProblem(card: Pick<CardInput, "website" | "booking_url" | "socials">): string | null {
+  const links = cleanProfileLinks(card.website, card.socials);
+  if (links.problem) return links.problem.replace(/^Website/, "Card website");
+  if (card.booking_url && !isValidUrl(card.booking_url)) {
+    return "Booking link must be a web address starting with http:// or https://.";
+  }
+  return null;
 }
 
 /** Form state, hydration from the server, and the save mutation for the card builder. */
@@ -81,13 +92,19 @@ export function useCardBuilder() {
 
   const payload: CardInput = {
     ...form,
+    website: normalizeUrl(form.website),
+    booking_url: normalizeUrl(form.booking_url),
     services: parseServices(servicesText),
     socials: parseSocials(socialsText),
   };
 
   const save = useMutation({
-    mutationFn: () =>
-      isNew ? apiPost<DigitalCard>("/cards", payload) : apiPut<DigitalCard>(`/cards/${cardId}`, payload),
+    mutationFn: () => {
+      if (!payload.name.trim()) throw new Error("Add the name to show on the card.");
+      const linkProblem = cardLinkProblem(payload);
+      if (linkProblem) throw new Error(linkProblem);
+      return isNew ? apiPost<DigitalCard>("/cards", payload) : apiPut<DigitalCard>(`/cards/${cardId}`, payload);
+    },
     onSuccess: (card) => {
       qc.invalidateQueries({ queryKey: ["cards"] });
       toast.success(isNew ? "Card published" : "Card updated");
@@ -99,7 +116,8 @@ export function useCardBuilder() {
         navigate("/pricing");
         return;
       }
-      toast.error("Couldn't save the card. Check the required fields.");
+      // Say why: a missing name, a bad link, or a database that needs its update.
+      toast.error(errorMessage(err, "Couldn't save the card. Please try again."));
     },
   });
 
