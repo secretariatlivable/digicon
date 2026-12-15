@@ -11,7 +11,7 @@
  *   Why → Philosophy → How it works → Final CTA
  *
  * Messaging hierarchy this copy expresses:
- *   CATEGORY   Digital relationship platform
+ *   CATEGORY   Digital Professional Reslationships Platform
  *   PRODUCT    Professional digital identity + connection capture + lightweight
  *              relationship management
  *   EMOTIONAL  Don't lose the people you meet.
@@ -23,9 +23,9 @@ import type { BannerName } from '@/components/ui/SectionBanner';
 
 export const BRAND = {
   name: 'DigiCon',
-  tagline: 'More than a digital business card. A better way to build relationships.',
+  tagline: 'It's more than just a digital business card. No better way to build professional relationships.',
   category: 'Digital relationship platform',
-  promise: 'Turn introductions into relationships.',
+  promise: 'Turn introductions into lasting professional relationships.',
   philosophyLine:
     'Every introduction is a possibility. DigiCon helps you remember what happens next.',
 } as const;
@@ -44,8 +44,8 @@ export const HERO = {
   body:
     'DigiCon helps you keep the connection alive — giving you a professional digital identity, making every introduction effortless, and helping you remember, manage and follow up with the people who matter.',
   closer: ['Your card is the beginning.', 'The relationship is the real value.'],
-  ctaPrimary: 'Create Your DigiCon',
-  ctaSecondary: 'See How It Works',
+  ctaPrimary: 'Create Your DigiCon Card',
+  ctaSecondary: 'See How it Works',
   reassurance: 'No complicated setup. No clutter. Just a better way to connect.',
   stats: [
     { value: 'One', label: 'identity, always ready' },
