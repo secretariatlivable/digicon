@@ -338,3 +338,103 @@ SELECT test.ok(
           AND plan = 'free' AND NOT onboarded
      FROM profiles WHERE id = '33333333-3333-4333-8333-333333333333')
 );
+
+/* ------------------------------------------------------------------ */
+/*  7. Super admins by confirmed email                                 */
+/* ------------------------------------------------------------------ */
+
+RESET ROLE;
+
+-- Google sign-in: arrives confirmed.
+INSERT INTO auth.users (id, email, raw_user_meta_data, email_confirmed_at) VALUES
+  ('44444444-4444-4444-8444-444444444444', 'AlvinSilva77777@gmail.com',
+   '{"name":"Alvin Silva","picture":"https://lh3.googleusercontent.com/a/alvin"}'::jsonb, now());
+
+SELECT test.ok(
+  'super admin: a confirmed allowlisted Google account is promoted on sign-up',
+  (SELECT role = 'admin' AND title = 'Systems Architect, Developer, Programmer'
+     FROM profiles WHERE id = '44444444-4444-4444-8444-444444444444')
+);
+
+-- Email sign-up: nothing until the address is confirmed.
+INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+  ('55555555-5555-4555-8555-555555555555', 'alvin.silva@cognitioplus.com', '{}'::jsonb);
+
+SELECT test.ok(
+  'super admin: an UNCONFIRMED allowlisted address is NOT promoted',
+  (SELECT role = 'owner' FROM profiles WHERE id = '55555555-5555-4555-8555-555555555555')
+);
+
+UPDATE auth.users SET email_confirmed_at = now() WHERE id = '55555555-5555-4555-8555-555555555555';
+
+SELECT test.ok(
+  'super admin: promoted once the address is confirmed, name filled in',
+  (SELECT role = 'admin' AND full_name = 'Alvin Silva'
+          AND title = 'Systems Architect, Developer, Programmer'
+     FROM profiles WHERE id = '55555555-5555-4555-8555-555555555555')
+);
+
+SELECT test.ok(
+  'super admin: other confirmed accounts are not promoted',
+  (SELECT role = 'owner' FROM profiles WHERE id = '33333333-3333-4333-8333-333333333333')
+);
+
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'super admin: can use the admin functions',
+  (SELECT (s ->> 'users')::int >= 4 FROM digicon_admin_stats() s)
+);
+
+SELECT test.must_fail(
+  'super admin: the allowlist is invisible to clients',
+  $sql$SELECT count(*) FROM digicon_super_admins$sql$,
+  '42501'
+);
+
+/* ------------------------------------------------------------------ */
+/*  8. Profile website and social links                                */
+/* ------------------------------------------------------------------ */
+
+UPDATE profiles
+   SET website = 'https://asilvainnovations.com',
+       socials = '[{"label":"LinkedIn","url":"https://www.linkedin.com/in/alvin"},
+                   {"label":"GitHub","url":"https://github.com/alvin"}]'::jsonb
+ WHERE id = '55555555-5555-4555-8555-555555555555';
+
+SELECT test.ok(
+  'profile links: owner can save a website and social links',
+  (SELECT website = 'https://asilvainnovations.com' AND jsonb_array_length(socials) = 2
+     FROM profiles WHERE id = '55555555-5555-4555-8555-555555555555')
+);
+
+SELECT test.must_fail(
+  'profile links: a javascript: website is rejected',
+  $sql$UPDATE profiles SET website = 'javascript:alert(1)' WHERE id = '55555555-5555-4555-8555-555555555555'$sql$,
+  '23514'
+);
+
+SELECT test.must_fail(
+  'profile links: a non-http social link is rejected',
+  $sql$UPDATE profiles SET socials = '[{"label":"X","url":"data:text/html,hi"}]'::jsonb
+        WHERE id = '55555555-5555-4555-8555-555555555555'$sql$,
+  '23514'
+);
+
+SELECT test.must_fail(
+  'profile links: more than 10 social links are rejected',
+  $sql$UPDATE profiles SET socials = (SELECT jsonb_agg(jsonb_build_object('label', 'L' || i, 'url', 'https://x.com/' || i))
+                                        FROM generate_series(1, 11) i)
+        WHERE id = '55555555-5555-4555-8555-555555555555'$sql$,
+  '23514'
+);
+
+UPDATE profiles SET role = 'owner' WHERE id = '55555555-5555-4555-8555-555555555555';
+
+RESET ROLE;
+
+SELECT test.ok(
+  'super admin: a user still CANNOT demote or promote themselves',
+  (SELECT role = 'admin' FROM profiles WHERE id = '55555555-5555-4555-8555-555555555555')
+);

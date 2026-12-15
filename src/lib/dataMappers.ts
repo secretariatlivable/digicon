@@ -1,7 +1,7 @@
 // Pure translation between DigiCon's API shapes (src/types) and the Supabase
 // schema (supabase/migrations). No network here, so every rule is unit-tested
 // in dataMappers.test.ts.
-import type { CardInput, DigitalCard, FollowUp, Relationship, RelationshipInput, User } from "@/types";
+import type { CardInput, DigitalCard, FollowUp, Relationship, RelationshipInput, Social, User } from "@/types";
 
 /* ------------------------------------------------------------------ */
 /*  Routing                                                            */
@@ -71,10 +71,12 @@ export type ProfileRow = {
   avatar_url: string | null;
   networking_goal: string | null;
   onboarded: boolean | null;
+  website?: string | null;
+  socials?: Social[] | null;
 };
 
 export const PROFILE_COLUMNS =
-  "id, email, full_name, role, plan, title, company_name, phone, avatar_url, networking_goal, onboarded";
+  "id, email, full_name, role, plan, title, company_name, phone, avatar_url, networking_goal, onboarded, website, socials";
 
 export function userFromProfile(row: ProfileRow): User {
   const plan = row.plan === "pro" || row.plan === "business" ? row.plan : "free";
@@ -90,13 +92,17 @@ export function userFromProfile(row: ProfileRow): User {
     avatar_url: row.avatar_url ?? "",
     networking_goal: row.networking_goal ?? "",
     onboarded: Boolean(row.onboarded),
+    website: row.website ?? "",
+    socials: (row.socials ?? []).map((s) => ({ label: s.label ?? "", url: s.url ?? "" })),
   };
 }
 
-export type ProfilePatch = Partial<Pick<User, "name" | "title" | "company" | "phone" | "avatar_url" | "networking_goal">>;
+export type ProfilePatch = Partial<
+  Pick<User, "name" | "title" | "company" | "phone" | "avatar_url" | "networking_goal" | "website" | "socials">
+>;
 
 /** Only the fields that were sent (FastAPI's exclude-None semantics). */
-export function profileUpdateFromPatch(patch: ProfilePatch): Record<string, string> {
+export function profileUpdateFromPatch(patch: ProfilePatch): Record<string, string | Social[]> {
   const columns: Record<keyof ProfilePatch, string> = {
     name: "full_name",
     title: "title",
@@ -104,13 +110,71 @@ export function profileUpdateFromPatch(patch: ProfilePatch): Record<string, stri
     phone: "phone",
     avatar_url: "avatar_url",
     networking_goal: "networking_goal",
+    website: "website",
+    socials: "socials",
   };
-  const update: Record<string, string> = {};
+  const update: Record<string, string | Social[]> = {};
   for (const [key, column] of Object.entries(columns) as [keyof ProfilePatch, string][]) {
     const value = patch[key];
-    if (typeof value === "string") update[column] = value;
+    if (key === "socials") {
+      if (Array.isArray(value)) update[column] = value.map((s) => ({ label: s.label, url: s.url }));
+    } else if (typeof value === "string") {
+      update[column] = value;
+    }
   }
   return update;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Profile links                                                      */
+/* ------------------------------------------------------------------ */
+
+export const MAX_PROFILE_SOCIALS = 10;
+
+/**
+ * "linkedin.com/in/x" → "https://linkedin.com/in/x". Keeps http(s) URLs, trims,
+ * and returns "" for blank input. Any other scheme (javascript:, data:, …) is
+ * returned unchanged so validation can reject it.
+ */
+export function normalizeUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^[^:/]+:\d+(\/|$)/.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+/** Mirrors the database's digicon_valid_url(): http(s), no spaces, a host. */
+export function isValidUrl(value: string, max = 300): boolean {
+  return value.length <= max && /^https?:\/\/[^\s/$.?#][^\s]*$/i.test(value);
+}
+
+/**
+ * Cleans the Settings form's links for saving: normalizes URLs, drops empty
+ * rows, and reports the first problem in words (null when all is well).
+ */
+export function cleanProfileLinks(
+  website: string,
+  socials: Social[],
+): { website: string; socials: Social[]; problem: string | null } {
+  const site = normalizeUrl(website);
+  const links = socials
+    .map((s) => ({ label: s.label.trim(), url: normalizeUrl(s.url) }))
+    .filter((s) => s.label || s.url);
+  let problem: string | null = null;
+  if (site && !isValidUrl(site, 200)) problem = "Website must be a web address starting with http:// or https://.";
+  else if (links.length > MAX_PROFILE_SOCIALS) problem = `You can add up to ${MAX_PROFILE_SOCIALS} social links.`;
+  else {
+    const bad = links.find((s) => !s.label || s.label.length > 40 || !s.url || !isValidUrl(s.url));
+    if (bad) {
+      problem = !bad.label
+        ? "Give each social link a name, such as LinkedIn."
+        : bad.label.length > 40
+          ? "Keep each link name under 40 characters."
+          : `The ${bad.label} link must be a web address starting with http:// or https://.`;
+    }
+  }
+  return { website: site, socials: links, problem };
 }
 
 /* ------------------------------------------------------------------ */

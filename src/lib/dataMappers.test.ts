@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   cardFromRow,
+  cleanProfileLinks,
+  isValidUrl,
+  normalizeUrl,
   cardRowFromInput,
   matchPath,
   profileUpdateFromPatch,
@@ -85,5 +88,52 @@ describe("searchTerm", () => {
   it("cannot break out of the PostgREST or() filter", () => {
     expect(searchTerm("ana),user_id.eq.(x")).toBe("ana user_id.eq. x");
     expect(searchTerm("  50%*off  ")).toBe("50 off");
+  });
+});
+
+describe("profile links", () => {
+  it("maps website and socials both ways", () => {
+    const user = userFromProfile({
+      id: "u", email: "a@b.c", full_name: "A", role: "owner", plan: "free", title: "", company_name: "",
+      phone: "", avatar_url: "", networking_goal: "", onboarded: true,
+      website: "https://a.ph", socials: [{ label: "LinkedIn", url: "https://li/a" }],
+    });
+    expect(user).toMatchObject({ website: "https://a.ph", socials: [{ label: "LinkedIn", url: "https://li/a" }] });
+    expect(profileUpdateFromPatch({ website: "https://a.ph", socials: user.socials })).toEqual({
+      website: "https://a.ph",
+      socials: [{ label: "LinkedIn", url: "https://li/a" }],
+    });
+  });
+
+  it("adds https:// to bare addresses and leaves other schemes for validation", () => {
+    expect(normalizeUrl(" linkedin.com/in/alvin ")).toBe("https://linkedin.com/in/alvin");
+    expect(normalizeUrl("http://example.com")).toBe("http://example.com");
+    expect(normalizeUrl("localhost:3000/x")).toBe("https://localhost:3000/x");
+    expect(normalizeUrl("javascript:alert(1)")).toBe("javascript:alert(1)");
+    expect(normalizeUrl("   ")).toBe("");
+  });
+
+  it("cleans the form: drops empty rows, normalizes, and explains problems", () => {
+    const ok = cleanProfileLinks("asilvainnovations.com", [
+      { label: "GitHub", url: "github.com/alvin" },
+      { label: "", url: "" },
+    ]);
+    expect(ok).toEqual({
+      website: "https://asilvainnovations.com",
+      socials: [{ label: "GitHub", url: "https://github.com/alvin" }],
+      problem: null,
+    });
+    expect(cleanProfileLinks("javascript:alert(1)", []).problem).toMatch(/Website/);
+    expect(cleanProfileLinks("", [{ label: "", url: "x.com/a" }]).problem).toMatch(/name/);
+    expect(cleanProfileLinks("", [{ label: "Evil", url: "data:text/html,hi" }]).problem).toMatch(/Evil/);
+    const eleven = Array.from({ length: 11 }, (_, i) => ({ label: `L${i}`, url: `https://x.com/${i}` }));
+    expect(cleanProfileLinks("", eleven).problem).toMatch(/up to 10/);
+  });
+
+  it("agrees with the database rule on what a valid URL is", () => {
+    expect(isValidUrl("https://a.ph/x?y=1")).toBe(true);
+    expect(isValidUrl("https://")).toBe(false);
+    expect(isValidUrl("https://a b.ph")).toBe(false);
+    expect(isValidUrl("ftp://a.ph")).toBe(false);
   });
 });

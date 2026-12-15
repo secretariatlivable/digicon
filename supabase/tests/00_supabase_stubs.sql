@@ -49,8 +49,12 @@ CREATE TABLE IF NOT EXISTS auth.users (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email                text UNIQUE NOT NULL,
   raw_user_meta_data   jsonb NOT NULL DEFAULT '{}'::jsonb,
+  email_confirmed_at   timestamptz,
   created_at           timestamptz NOT NULL DEFAULT now()
 );
+
+-- Real Supabase records when an address is confirmed; the stub models it too.
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz;
 
 /*
  * In production this decodes `request.jwt.claims`. Here it reads a GUC that the
