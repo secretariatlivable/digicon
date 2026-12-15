@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import CardCanvas from "@/components/card/CardCanvas";
 import { EmptyState, ErrorState, LoadingState, PremiumBadge, SectionHeading } from "@/components/kit";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { apiGet, apiUrl, appUrl } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { publicCardUrl, qrCodeDataUrl, vcardFileName, vcardHref } from "@/lib/cardAssets";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import type { DigitalCard } from "@/types";
@@ -22,7 +23,7 @@ export default function Share() {
     return list.find((c) => c.id === selected) ?? list[0];
   }, [cards.data, selected]);
 
-  const publicUrl = card ? appUrl(`/c/${card.slug}`) : "";
+  const publicUrl = card ? publicCardUrl(card.slug) : "";
 
   const copy = async () => {
     try {
@@ -77,7 +78,7 @@ export default function Share() {
             <div className="glass rounded-xl p-5 text-center">
               <p className="label-caps">Scan to connect</p>
               <img
-                src={apiUrl(`/public/cards/${card.slug}/qr.png`)}
+                src={qrCodeDataUrl(card.slug)}
                 alt={`QR code for ${card.name}'s DigiCon card`}
                 className="mx-auto mt-3 h-44 w-44 rounded-xl border border-border bg-white p-2"
                 data-testid="share-qr-image"
@@ -133,7 +134,8 @@ export default function Share() {
                   Chat
                 </a>
                 <a
-                  href={apiUrl(`/public/cards/${card.slug}/vcard`)}
+                  href={vcardHref(card)}
+                  download={vcardFileName(card)}
                   className="glass-soft flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm transition-colors duration-200 hover:border-primary/40"
                   data-testid="share-via-vcard"
                 >

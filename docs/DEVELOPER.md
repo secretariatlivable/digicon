@@ -1,5 +1,12 @@
 # DigiCon Developer Handbook
 
+> **Backend moved to Supabase (December 2026).** The FastAPI + MongoDB service and
+> PayPal are gone. Sections below that mention `backend/`, `/api/...` endpoints,
+> MongoDB or PayPal describe the old system and are superseded by README sections
+> 4, 8, 9 and 12–16 and by
+> `supabase/migrations/20261215000000_supabase_backend_cutover.sql`. Pages still call
+> `apiGet("/relationships")`-style paths; `src/lib/api.ts` serves them from Supabase.
+
 ## Purpose
 
 This document is the engineering-level companion to the root README.

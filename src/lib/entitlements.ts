@@ -11,7 +11,7 @@
  * - Active paid plans bypass the startup limits.
  */
 
-import type { DigiConPlanId } from '@/config/paypalPlans';
+import type { DigiConPlanId } from '@/config/plans';
 
 export type DigiConAccountType = 'startup' | 'sme' | 'enterprise';
 export type DigiConPlan = DigiConPlanId;

@@ -17,7 +17,7 @@
  * Edge Function secrets and is never referenced from `src/`.
  */
 
-import type { DigiConPlanId } from '@/config/paypalPlans';
+import type { DigiConPlanId } from '@/config/plans';
 
 /** DigiCon plans that can be purchased self-serve through Stripe. */
 export type StripePlanId = Extract<

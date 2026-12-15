@@ -1,6 +1,6 @@
 # Auth emails: sign-up confirmation, resend, password reset
 
-Supabase Auth sends every DigiCon auth email. The FastAPI backend sends none.
+Supabase Auth sends every DigiCon auth email. Nothing else in DigiCon sends email.
 The code cannot fix delivery by itself: the hosted project needs the settings
 below. Until they are in place, most new users get no confirmation email.
 

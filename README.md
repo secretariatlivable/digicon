@@ -14,7 +14,7 @@ The product journey is intentionally broader than a digital-card generator:
 Identity → Share → Connect → Capture → Organize → Follow up → Measure → Grow
 ```
 
-The application implements the first layers of that journey through digital cards, public identities, connection capture, a Relationship Workspace (connections, interactions, follow-ups), analytics, plan-based entitlements, wallet/PWA support, accessibility, and a FastAPI + MongoDB backend. Supabase provides sign-in only.
+The application implements the first layers of that journey through digital cards, public identities, connection capture, a Relationship Workspace (connections, interactions, follow-ups), analytics, plan-based entitlements, wallet/PWA support and accessibility, on a Supabase backend: Auth (email and Google), Postgres with row-level security, SQL functions and Edge Functions.
 ## 1. Product thesis
 
 A digital business card is the entry point, not the destination.
@@ -55,20 +55,21 @@ The strategic category is the **missing middle between the digital business card
 | Capability | Current state |
 |---|---|
 | Digital identity | Branded cards, profile data, photos, QR/share URLs |
-| Sharing | Public card links at `/c/:slug`, QR code and vCard served by the API |
+| Sharing | Public card links at `/c/:slug`; QR code and vCard generated in the browser (`src/lib/cardAssets.ts`) |
 | Connection capture | Public-card connect form creates a connection in the card owner's workspace |
 | Relationship Workspace | Connections, status, notes, interactions, follow-ups, pipeline view (`/contacts`, `/followups`, `/crm`) |
-| Networking analytics | Dashboard summary and analytics endpoints (analytics is a paid feature) |
-| Entitlements | Free plan limited to two cards; paid-plan checks enforced by the API |
-| Billing | Stripe Checkout one-time payment via the API; Pricing page lists the backend plans |
-| Wallet | vCard and QR from the API; Apple/Google Wallet pass signing is not implemented in the API (see Open items) |
+| Networking analytics | `digicon_dashboard()` and `digicon_analytics()` SQL functions (analytics is a paid feature) |
+| Entitlements | Free plan limited to two cards; paid-plan checks enforced in Postgres |
+| Billing | Stripe Checkout one-time payment via Edge Functions; Pricing page lists `public.billing_plans` |
+| Wallet | vCard and QR in the browser; Apple/Google Wallet passes from the `apple-wallet-pass` / `google-wallet-pass` Edge Functions |
 | PWA | Install prompt handling, iOS guidance, service-worker registration |
 | Accessibility | Accessibility provider, skip link, user-facing accessibility tools |
 | Localization | English and Filipino/Tagalog support infrastructure (preference stored per browser) |
 | Content | Blog and resources pages, admin blog editor |
-| Quality controls | Frontend typecheck, lint, build and vitest; backend pytest suite |
+| Sign-in | Supabase Auth: email + password and Continue with Google ([docs/google-sign-in.md](docs/google-sign-in.md)) |
+| Quality controls | Frontend typecheck, lint, build and vitest; PostgreSQL migration and RLS assertions |
 
-Some capabilities described in product or architecture documentation are still evolving. Treat the code in `src/` and `backend/`, and the deployment configuration, as the executable source of truth. Known gaps are listed in [Open items](#open-items).
+Some capabilities described in product or architecture documentation are still evolving. Treat the code in `src/` and `supabase/`, and the deployment configuration, as the executable source of truth. Known gaps are listed in [Open items](#open-items).
 
 ## 4. Architecture at a glance
 
@@ -112,42 +113,37 @@ src/App.tsx
   └── Protected routes (auth + account + onboarding guard)
 ```
 
-Every page in `src/App.tsx` is route-level lazy loaded, so public-card and first-visit paths do not pay for authenticated chunks until needed. Account state (plan, `isPaid`, `isAdmin`, `onboarded`) comes from `GET /api/auth/me` through `src/lib/auth.tsx` and `src/lib/account.ts`. If the API is unreachable while the user is signed in, `Protected` shows a retry screen (`accountError`) instead of treating the user as signed out.
+Every page in `src/App.tsx` is route-level lazy loaded, so public-card and first-visit paths do not pay for authenticated chunks until needed. Account state (plan, `isPaid`, `isAdmin`, `onboarded`) comes from the caller's `profiles` row (`apiGet("/auth/me")`) through `src/lib/auth.tsx` and `src/lib/account.ts`. If Supabase is unreachable while the user is signed in, `Protected` shows a retry screen (`accountError`) instead of treating the user as signed out.
 
 ### Backend and data ownership
 
 ```text
 Browser (React SPA)
-   │  Supabase sign-in            ┌──────────────┐
-   ├────────────────────────────▶ │ Supabase Auth│  (authentication only)
-   │  Authorization: Bearer <access token>        └──────┬───────┘
-   ▼                                                      │ token validated
-FastAPI (backend/)  ◀─────────────────────────────────────┘
-   │
+   │  supabase-js (anon key + the user's access token)
    ▼
-MongoDB: users, cards, relationships, interactions,
-         followups, payment_transactions, blog_posts
+Supabase
+   ├── Auth            email + password, Google (PKCE)
+   ├── PostgREST       tables and views, every row scoped by RLS
+   ├── SQL functions   onboarding, public card + capture, dashboard, analytics, admin
+   └── Edge Functions  stripe-checkout, stripe-payment-status, stripe-webhook,
+                       apple-wallet-pass, google-wallet-pass
 ```
 
-FastAPI + MongoDB (`backend/`) owns users, plan, role, onboarding, cards, relationships, interactions, follow-ups and payments. Supabase is used for authentication only: the SPA sends the Supabase access token as `Authorization: Bearer` to the API, and `backend/lib/auth.py` validates it against Supabase and mirrors the user in MongoDB (created on first request with plan `free`).
+Supabase is the whole backend. Pages call `apiGet`/`apiPost`/`apiPut`/`apiPatch`/`apiDelete` in `src/lib/api.ts` with the same paths they used against the former FastAPI service (for example `GET /relationships?q=…`). `api.ts` routes each path to a table or view, an RPC or an Edge Function, and maps database errors to HTTP-style statuses on `ApiError` (`DC402` → 402, `DC404` → 404, `42501` → 403). Column mapping between the API shapes in `src/types` and the schema lives in `src/lib/dataMappers.ts`.
 
-Exceptions to know about:
-
-- The blog and the admin blog editor in the SPA (`src/lib/blogApi.ts`) still read and write the Supabase `blog_posts` table directly; the backend also exposes `/api/posts`.
-- `src/lib/wallet.ts` and `src/pages/WalletExport.tsx` still call Supabase Edge Functions and RPCs (see Open items).
-- The backend keeps cookie-session `/api/auth/signup` and `/api/auth/login` endpoints for local development only. Outside `APP_ENV=development` they return `404` and the legacy `digicon_session` cookie is ignored. The SPA does not use them.
+The server-side rules are in `supabase/migrations/20261215000000_supabase_backend_cutover.sql`. The blog and its admin editor (`src/lib/blogApi.ts`) use the `blog_posts` table directly.
 
 ### Architectural boundary
 
 The browser is responsible for presentation, interaction, optimistic UX, and public-safe calls.
 
-The backend API is authoritative for:
+Postgres and the Edge Functions are authoritative for:
 
-- identity ownership (every query is scoped to the authenticated user);
-- authorization and role checks;
-- plan state and entitlement enforcement (`402` for paid features and the free card limit);
-- the payment price book and Stripe webhook state;
-- mutation integrity.
+- identity ownership (RLS scopes every row to `auth.uid()`);
+- authorization and role checks (`digicon_is_admin()`; admin functions re-check it);
+- plan state (`profiles.plan`, writable only by the service role and admins) and entitlement enforcement (`DC402` for paid features and the free card limit);
+- the payment price book (`billing_plans`) and Stripe webhook state (`payment_transactions`);
+- mutation integrity (triggers own slugs, counters, `source`, `last_interaction`).
 
 Client-side entitlement checks exist to guide UX; they are not a security boundary.
 
@@ -156,16 +152,6 @@ Client-side entitlement checks exist to guide UX; they are not a security bounda
 ```text
 digicon/
 ├── .github/workflows/        verify.yml (CI), deploy-pages.yml (GitHub Pages)
-├── backend/                  FastAPI + MongoDB API
-│   ├── lib/                  auth.py, settings.py, db.py, dates.py, insights_rules.py
-│   ├── models/
-│   ├── routers/              auth, cards, content, followups, insights, payments, relationships
-│   ├── tests/                in-process pytest suite (mongomock)
-│   ├── test/                 older live-server pytest suite
-│   ├── server.py             app entry point (routes under /api)
-│   ├── seed.py               demo data (needs SEED_PASSWORD)
-│   ├── seed_blog_posts.py, blog_seed.json, BLOG_PUBLISHING.md
-│   ├── requirements.txt, requirements-dev.txt, pytest.ini
 ├── docs/
 │   ├── DEVELOPER.md
 │   └── superpowers/plans/    implementation plans
@@ -175,15 +161,15 @@ digicon/
 ├── src/
 │   ├── a11y/                 accessibility bar, tools, cookie consent
 │   ├── components/           admin, blog, brand, card, contacts, dashboard, kit, layout, ui
-│   ├── config/               paypalPlans.ts, stripePlans.ts (deprecated catalogue, see Open items)
+│   ├── config/               plans.ts (frontend tier ids), stripePlans.ts (deprecated catalogue, see Open items)
 │   ├── content/              landing.ts, support.ts
 │   ├── hooks/
-│   ├── lib/                  api.ts, auth.tsx, account.ts, pricing.ts, entitlements.ts, supabase.ts, ...
+│   ├── lib/                  api.ts (data layer), dataMappers.ts, cardAssets.ts, auth.tsx, account.ts, supabase.ts, ...
 │   ├── pages/
 │   ├── pwa/
 │   ├── types/
 │   ├── App.tsx, main.tsx, index.css
-├── supabase/                 migrations, edge functions, SQL tests (legacy; see Open items)
+├── supabase/                 migrations, Edge Functions (functions/_shared for Stripe helpers), SQL tests
 ├── tools/                    gen_banners.py, gen_brand.py
 ├── netlify.toml, vercel.json
 ├── package.json, vite.config.ts, tsconfig*.json
@@ -197,12 +183,13 @@ digicon/
 - **DigiCon-specific domain components:** `src/components/card/`, or another domain folder under `src/components/`
 - **Cross-cutting application services:** `src/lib/`
 - **Product copy/content:** `src/content/`
-- **API endpoints and business rules:** `backend/routers/` and `backend/lib/`
-- **API tests:** `backend/tests/`
+- **Data rules (RLS, triggers, RPCs):** a new timestamped migration in `supabase/migrations/`
+- **Server code that needs secrets:** an Edge Function in `supabase/functions/`
+- **Database tests:** `supabase/tests/NN_*.sql` (run by `supabase/tests/run.sh`)
 - **Frontend unit tests:** next to the code as `*.test.ts` (vitest)
 - **Build/deployment checks:** `scripts/` and `.github/workflows/`
 
-Avoid putting business rules directly inside large page components when a rule can be expressed as a reusable domain contract or enforced by the API.
+Avoid putting business rules directly inside large page components when a rule can be expressed as a reusable domain contract or enforced in Postgres.
 
 ## 6. Routes
 
@@ -235,7 +222,7 @@ Unknown routes render the landing page.
 
 ## 7. Core domain model
 
-Stored in MongoDB collections owned by the API: `users`, `cards`, `relationships`, `interactions`, `followups`, `payment_transactions`, `blog_posts`.
+Stored in Supabase Postgres: `profiles`, `business_cards`, `relationships`, `interactions`, `followups`, `billing_plans`, `payment_transactions`, `blog_posts`. Every table has RLS enabled with per-operation policies.
 
 ### Identity
 
@@ -287,11 +274,11 @@ This event layer should become the foundation for analytics, reminders, auditabi
 
 ## 8. Entitlements and monetization
 
-Plan state lives in the API (`users.plan`: `free`, `pro`, `business`). The API enforces it in `backend/lib/auth.py`:
+Plan state is `profiles.plan` (`free`, `pro`, `business`). Users cannot change it: `profiles_protect_role()` pins `role` and `plan` on every write from the `authenticated` role. Enforcement is in Postgres:
 
-- free plan: up to two cards (`FREE_LIMITS`); `POST /api/cards` returns `402` beyond that;
-- paid features (`PAID_FEATURES`): `analytics`, `export`, `wallet`, `landing_pwa`, `crm_pipeline`, `multi_card`. Today only `analytics` (`GET /api/analytics`) and `export` (`GET /api/cards/{id}/export`) are gated by `require_feature`; the others are listed but not gated (see Open items);
-- `GET /api/entitlements` reports the feature matrix.
+- free plan: up to two cards; the `enforce_card_limits` trigger raises `DC402` beyond that (the card builder shows the upgrade prompt on 402);
+- paid features: `analytics`, `export`, `wallet`, `landing_pwa`, `crm_pipeline`, `multi_card`. `digicon_analytics()` and `digicon_card_export()` call `digicon_require_feature()`; the wallet Edge Functions use `digicon_check_capability('wallet.export')`; `landing_pwa` and `crm_pipeline` are listed but not gated (see Open items);
+- `digicon_entitlements()` reports the feature matrix.
 
 `src/lib/entitlements.ts` is a UX helper that mirrors these rules in the browser. The architectural rule is:
 
@@ -299,46 +286,50 @@ Plan state lives in the API (`users.plan`: `free`, `pro`, `business`). The API e
 
 ### Payments
 
-Payments use the official `stripe` SDK in `backend/routers/payments.py`:
+Stripe is the only payment provider. The Edge Functions call the Stripe REST API directly:
 
-- the server holds the price book (`PLANS`: `pro_monthly` at $11, `pro_yearly` at $111); the client sends only a plan id;
-- `POST /api/payments/checkout` creates a one-time Stripe Checkout card payment (`payment_method_types=["card"]`). `origin_url` is the SPA URL including its base path (e.g. `https://example.github.io/digicon`); its scheme and host must be in `FRONTEND_ORIGINS`, and the path is kept for the success and cancel URLs;
-- `GET /api/payments/status/{session_id}` reports payment state;
-- `POST /api/webhook/stripe` is verified with `STRIPE_WEBHOOK_SECRET` and grants the plan on a paid `checkout.session.completed` or `checkout.session.async_payment_succeeded`;
-- `GET /api/payments/plans` feeds the Pricing page, which sends paid calls to action to `/billing`.
+- the price book is `public.billing_plans` (`pro_monthly` at $11, `pro_yearly` at $111); the client sends only a plan id;
+- `stripe-checkout` creates a one-time Checkout card payment. `origin_url` is the SPA URL including its base path; its scheme and host must be in `APP_ALLOWED_ORIGINS`, and the path is kept for the success and cancel URLs;
+- `stripe-payment-status` reports payment state and settles a paid session if the webhook has not arrived yet;
+- `stripe-webhook` verifies `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET` (5-minute replay window) and grants the plan on a paid `checkout.session.completed` or `checkout.session.async_payment_succeeded`;
+- both paths grant through `digicon_grant_payment()`, which is idempotent and executable only by the service role.
 
-A successful payment sets the plan permanently: there is no subscription renewal or expiry. PayPal is not supported by the API.
+A successful payment sets the plan permanently: there is no subscription renewal or expiry. Setup: [docs/stripe-setup.md](docs/stripe-setup.md).
 
 ### Plan vocabulary
 
-The API uses `free | pro | business`. The frontend plan ids (`startup | starter | growth | enterprise`) are legacy; `src/lib/account.ts` maps `pro` to `growth` and `business` to `enterprise` as an interim measure.
+The data layer uses `free | pro | business`. The frontend plan ids (`startup | starter | growth | enterprise`, `src/config/plans.ts`) are legacy; `src/lib/account.ts` maps `pro` to `growth` and `business` to `enterprise` as an interim measure.
 
-## 9. API and backend contracts
+## 9. Data contracts
 
-The API is a FastAPI app (`backend/server.py`) with every route under `/api`. Interactive docs are served by FastAPI at `/docs` when the backend runs. Routers:
-
-| Router | Routes |
+| Path (as pages call it) | Served by |
 |---|---|
-| `auth` | `GET /auth/me`, `POST /auth/onboarding`, `PATCH /auth/profile`; legacy `POST /auth/signup`, `/auth/login` (development only, `404` elsewhere), `/auth/logout` |
-| `cards` | `GET/POST /cards`, `PUT/DELETE /cards/{id}`, `GET /cards/{id}/export`; public: `GET /public/cards/{slug}`, `/qr.png` (encodes `PUBLIC_APP_URL`), `/vcard` (published cards only) and `POST /public/cards/{slug}/connect` |
-| `relationships` | `/relationships` CRUD, `/relationships/{id}/interactions` |
-| `followups` | `/followups` list, create, patch, delete |
-| `insights` | `GET /dashboard`, `GET /analytics` |
-| `content` | `GET /posts`, `GET /posts/{slug}`, `GET /entitlements`, admin routes under `/admin` |
-| `payments` | `GET /payments/plans`, `POST /payments/checkout`, `GET /payments/status/{id}`, `POST /webhook/stripe` |
+| `GET /auth/me`, `PATCH /auth/profile` | `profiles` (own row) |
+| `POST /auth/onboarding` | `digicon_complete_onboarding()` — saves the profile, creates the first card |
+| `GET/POST /cards`, `PUT/DELETE /cards/:id` | `business_cards` (RLS; slug and counters owned by triggers) |
+| `GET /cards/:id/export` | `digicon_card_export()` (paid) |
+| `GET /public/cards/:slug` | `get_public_card()` — anon, published cards only, counts the view |
+| `POST /public/cards/:slug/connect` | `connect_from_public_card()` — anon; lands as an inbound connection |
+| `/relationships` CRUD, `/relationships/:id/interactions` | `relationships`, `relationships_with_next_action`, `interactions` |
+| `/followups` list, create, patch, delete | `followups`, `followups_with_contact` |
+| `GET /dashboard`, `GET /analytics` | `digicon_dashboard()`, `digicon_analytics()` (paid) |
+| `GET /entitlements` | `digicon_entitlements()` |
+| `GET /admin/stats`, `GET /admin/users`, `PATCH /admin/users/:id/plan` | `digicon_admin_*()` (admins only) |
+| `GET /payments/plans` | `billing_plans` |
+| `POST /payments/checkout`, `GET /payments/status/:id` | Edge Functions `stripe-checkout`, `stripe-payment-status` |
 
-Authenticated routes accept `Authorization: Bearer <Supabase access token>`. See `backend/routers/` for exact request and response models.
+QR codes and vCards are generated in the browser from public card data (`src/lib/cardAssets.ts`); the QR encodes `VITE_PUBLIC_APP_URL/c/:slug` (or the current deploy when unset).
 
-### API design rule
+### Design rule
 
 When a capability changes system state, prefer:
 
 ```text
 UI
  ↓
-Domain contract
+Domain contract (src/lib/api.ts path)
  ↓
-API endpoint (authoritative checks)
+RLS policy, trigger or SQL function (authoritative checks)
  ↓
 Database mutation
 ```
@@ -347,7 +338,7 @@ Security-sensitive business logic must not live only inside React components.
 
 ### Public versus authenticated data
 
-Public card reads use the constrained `PublicCard` response model. Authenticated queries are scoped to the signed-in user's id.
+Anonymous visitors never query a table: they go through `get_public_card()` and `connect_from_public_card()`, which return only public fields (no `user_id`). Authenticated reads are scoped by RLS.
 
 ## 10. Security model
 
@@ -360,26 +351,26 @@ Only `VITE_*` variables are exposed to the browser bundle.
 Never expose:
 
 - Stripe secret or webhook keys;
-- `JWT_SECRET`, database URLs or other server-only credentials;
+- the Supabase service-role key, the Google OAuth client secret or other server-only credentials;
 - wallet signing keys.
 
 ### Authentication
 
-Supabase Auth is the identity provider. The API validates each bearer token against Supabase (`/auth/v1/user`) and never trusts it locally.
+Supabase Auth is the identity provider, with email + password and Google (PKCE flow). PostgREST and the Edge Functions validate the access token; Edge Functions re-check it with `auth.getUser()`. New users get a `profiles` row from `handle_new_user()`, which also takes the name and photo Google provides. Google setup: [docs/google-sign-in.md](docs/google-sign-in.md). DigiCon is also prepared to act as an OAuth 2.1 provider ("Sign in with DigiCon"): [docs/oauth-provider.md](docs/oauth-provider.md).
 
 Supabase also sends every auth email (sign-up confirmation, password reset). Production needs custom SMTP and the right redirect URLs in the Supabase dashboard, or most new users never get a confirmation email: see [docs/auth-email.md](docs/auth-email.md).
 
 ### Production configuration
 
-The backend refuses to start in production (`APP_ENV=production`) when `JWT_SECRET` is missing or is the old public development value, when `CORS_ORIGINS` or `FRONTEND_ORIGINS` is missing or contains `*`, when `PUBLIC_APP_URL` is missing or not `https://`, or when `SUPABASE_URL` or `SUPABASE_ANON_KEY` is missing. An `APP_ENV` other than `production` or `development` also stops startup. `seed.py` refuses to run in production.
+Edge Function secrets are set with `supabase secrets set` (see section 12). The Stripe functions answer `503` when `STRIPE_API_KEY` or `STRIPE_WEBHOOK_SECRET` is missing, and checkout rejects any return URL whose origin is not in `APP_ALLOWED_ORIGINS`.
 
 ### Authorization
 
-Every relationship, follow-up and card query is scoped to the authenticated user. Admin routes require the `super_admin` role. Paid features return `402` for free users.
+RLS scopes every relationship, interaction, follow-up and card to its owner; inserts that point at someone else's relationship are rejected. Admin functions require `profiles.role = 'admin'` (shown as `super_admin` in the app). Paid features raise `DC402` (402) for free users.
 
 ### Payments
 
-The webhook is verified with `STRIPE_WEBHOOK_SECRET`; the price book is server-side so clients cannot choose an amount.
+The webhook is verified with `STRIPE_WEBHOOK_SECRET`; the price book is in the database so clients cannot choose an amount; only the service role can write `payment_transactions` or call `digicon_grant_payment()`.
 
 ### Public data
 
@@ -391,7 +382,7 @@ CSV output must safely escape quotes and guard against spreadsheet formula injec
 
 ### HTTP security
 
-`netlify.toml` sets baseline security headers and a CSP. Changes to third-party integrations, including a separate API origin, must be reflected in the CSP and verified in production.
+`netlify.toml` sets baseline security headers and a CSP. Changes to third-party integrations must be reflected in the CSP and verified in production.
 
 ## 11. Accessibility and UX principles
 
@@ -429,37 +420,33 @@ Every new flow should preserve:
 
 ## 12. Environment variables
 
-The frontend variables are listed in `.env.example` (copy it to `.env`). The backend loads `backend/.env` if present.
+The frontend variables are listed in `.env.example` (copy it to `.env`).
 
 ### Frontend (build-time, `VITE_*`)
 
 | Variable | Required | Purpose |
 |---|---:|---|
-| `VITE_SUPABASE_URL` | Yes | Supabase project URL (auth) |
+| `VITE_SUPABASE_URL` | Yes | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Yes | Supabase public/anon key |
-| `VITE_API_BASE_URL` | No | Origin of the API, no trailing `/api`. Empty means same origin (`/api`) |
-| `VITE_PUBLIC_APP_URL` | No | Canonical origin for share URLs and QR codes in legacy wallet code (`src/lib/wallet.ts`, unrouted `CardsPage`) |
+| `VITE_PUBLIC_APP_URL` | No | Canonical origin (+ base path) encoded in QR codes and wallet passes, e.g. `https://digicon.asilvainnovations.com` |
 | `VITE_STRIPE_TEST_MODE` | No | `true` shows the Stripe test-card hint on checkout outside `npm run dev` |
-| `VITE_PAYPAL_CLIENT_ID`, `VITE_PAYPAL_ENVIRONMENT`, `VITE_STRIPE_PUBLISHABLE_KEY` | No | Read only by deprecated components (see Open items) |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | No | Read only by the deprecated `StripeCheckoutButton` (see Open items) |
 
-### Backend
+### Edge Function secrets (`supabase secrets set NAME=value`)
 
-| Variable | Required | Purpose |
-|---|---:|---|
-| `APP_ENV` | No | `production` or `development` (default `development`); anything else refuses to start |
-| `MONGO_URL` | Yes | MongoDB connection string (`backend/lib/db.py`) |
-| `DB_NAME` | Yes | MongoDB database name |
-| `JWT_SECRET` | Production | Signs the development-only legacy session cookie. Unset in development: a random per-process secret (with a warning) |
-| `CORS_ORIGINS` | Production | Comma-separated allowed origins; no `*` in production |
-| `FRONTEND_ORIGINS` | No | Allowed frontend origins; falls back to `CORS_ORIGINS` without `*`, then `http://localhost:3000` in development |
-| `PUBLIC_APP_URL` | Production | Where the SPA is served, origin plus base path (e.g. `https://example.github.io/digicon`); QR codes encode `{PUBLIC_APP_URL}/c/{slug}`. Development default `http://localhost:3000` |
-| `SUPABASE_URL` | Production | Used to validate bearer tokens |
-| `SUPABASE_ANON_KEY` | Production | Used to validate bearer tokens |
-| `STRIPE_API_KEY` | For payments | Without it checkout returns 503 |
-| `STRIPE_WEBHOOK_SECRET` | For payments | Verifies `POST /api/webhook/stripe` |
-| `SEED_PASSWORD` | For `seed.py` | Password for seeded demo accounts; seeding is refused in production |
+| Secret | Used by | Purpose |
+|---|---|---|
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | all | Provided automatically on hosted projects |
+| `APP_ALLOWED_ORIGINS` | Stripe functions (and CORS) | Comma-separated SPA origins, e.g. `https://digicon.asilvainnovations.com,http://localhost:3000` |
+| `STRIPE_API_KEY` | `stripe-checkout`, `stripe-payment-status` | Stripe secret key (`sk_live_…` / `sk_test_…`) |
+| `STRIPE_WEBHOOK_SECRET` | `stripe-webhook` | Signing secret of the Stripe webhook endpoint (`whsec_…`) |
+| `WALLET_ALLOWED_ORIGINS`, Apple/Google wallet keys | wallet functions | See the header comment of each function |
 
-Full detail and validation rules: `backend/lib/settings.py`.
+### Dashboard settings
+
+- **Authentication → URL Configuration:** Site URL and Redirect URLs for every deployed origin plus `/login` (sign-up, reset and Google all come back to `<base>/login`).
+- **Authentication → Sign In / Providers → Google:** client ID and secret ([docs/google-sign-in.md](docs/google-sign-in.md)).
+- **Authentication → Emails → SMTP:** a real provider ([docs/auth-email.md](docs/auth-email.md)).
 
 ## 13. Local development
 
@@ -469,45 +456,34 @@ The tree needs Node 22+ and npm 11. npm 10 crashes on this dependency tree, so u
 git clone https://github.com/secretariatlivable/digicon.git
 cd digicon
 npx -y npm@11 ci
-npm run dev
+npm run dev          # http://localhost:3000, against the Supabase project in .env
 ```
 
-Backend (needs MongoDB):
+Optional local Supabase (Docker + Supabase CLI): `supabase start`, `supabase db reset` (applies `supabase/migrations`), `supabase functions serve`.
 
 ```bash
-cd backend
-pip install -r requirements.txt
-# set MONGO_URL, DB_NAME, SUPABASE_URL, SUPABASE_ANON_KEY (see section 12)
-uvicorn server:app --port 8001
-```
-
-Frontend commands:
-
-```bash
-npm run dev          # Vite dev server
 npm run typecheck    # tsc -b --noEmit
 npm run lint         # oxlint
-npm test             # vitest run
+npm test             # vitest run (includes the Stripe helper tests)
 npm run build        # tsc -b && vite build
 npm run preview      # serve the build on http://localhost:4173
 ```
 
-`npm run preview` serves the production build on port 4173; add `http://localhost:4173` to the backend `FRONTEND_ORIGINS` (and `CORS_ORIGINS`) to test checkout from it.
-
-Backend tests:
+Database tests against any PostgreSQL 15+:
 
 ```bash
-pip install -r backend/requirements-dev.txt
-cd backend && python -m pytest tests -q
+PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run.sh
 ```
-
-The `tests` suite runs in process against mongomock and needs no live server. See `docs/DEVELOPER.md` for details.
 
 ## 14. Database
 
-MongoDB collections are created on demand by the API; there are no migrations for them. Use `backend/seed.py` (with `SEED_PASSWORD` set) for demo data and `backend/seed_blog_posts.py` for blog posts.
+Schema changes are timestamped, idempotent migrations in `supabase/migrations/`; every new table enables RLS with explicit per-operation policies in the same migration. Apply them with `supabase db push` (or paste a migration into the SQL editor). `supabase/tests/run.sh` applies every migration twice (idempotency) and runs the numbered assertion files, `01_…` to `99_report.sql`.
 
-The `supabase/` directory is legacy. It holds migrations and SQL tests from when Supabase was the data backend, plus Edge Functions that are deprecated or only used by wallet export (see Open items). The SPA still uses the Supabase `blog_posts` table (`supabase/migrations/20260903000000_blog_posts_cms.sql`). Supabase SQL tests: `PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run.sh` (see `supabase/tests/README.md`).
+To make an account an admin, run in the SQL editor:
+
+```sql
+update public.profiles set role = 'admin' where email = 'you@example.com';
+```
 
 ## 15. CI and quality gates
 
@@ -521,37 +497,38 @@ frontend
   ├── vitest (npm test)
   └── Vite build
 
-backend
-  └── pytest tests (Python 3.13, in process, mongomock)
-
 migrations
-  └── PostgreSQL migration + RLS assertions (legacy Supabase SQL)
+  └── PostgreSQL migrations (twice, idempotency) + RLS and function assertions
 ```
 
 `scripts/preflight.mjs` detects unresolved aliased imports and missing runtime assets.
 
 ## 16. Deployment
 
-DigiCon is two deployables: a Vite SPA and the FastAPI backend.
+DigiCon is one SPA plus one Supabase project.
 
-**SPA.** Definitions exist for Netlify (`netlify.toml`), Vercel (`vercel.json`) and GitHub Pages (`.github/workflows/deploy-pages.yml`, published on pushes to `main`, served under `/digicon/`). Designate one canonical production platform and treat the others as secondary. Pages builds read the repository variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_API_BASE_URL`.
+**SPA.** Definitions exist for Netlify (`netlify.toml`), Vercel (`vercel.json`) and GitHub Pages (`.github/workflows/deploy-pages.yml`, published on pushes to `main`, served under `/digicon/`). Designate one canonical production platform and treat the others as secondary. Pages builds read the repository variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_PUBLIC_APP_URL`.
 
-**API.** Run `backend/server:app` with `APP_ENV=production` and the variables in section 12. With the SPA and API on the same origin, leave `VITE_API_BASE_URL` empty. With a separate API origin:
+**Supabase.**
 
-1. set `VITE_API_BASE_URL` to the API origin (no trailing `/api`) in the SPA build environment;
-2. add that origin to `connect-src` and `img-src` in the `netlify.toml` CSP (QR images load from the API);
-3. list the static site's origin in the backend `CORS_ORIGINS` and `FRONTEND_ORIGINS`;
-4. set the backend `PUBLIC_APP_URL` to the SPA's URL including its base path, so QR codes open the SPA rather than the API host.
+```bash
+supabase link --project-ref <project-ref>
+supabase db push
+supabase functions deploy stripe-checkout
+supabase functions deploy stripe-payment-status
+supabase functions deploy stripe-webhook --no-verify-jwt
+supabase secrets set APP_ALLOWED_ORIGINS=… STRIPE_API_KEY=… STRIPE_WEBHOOK_SECRET=…
+```
 
-Before deployment, run `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` and the backend tests, then confirm:
+Before deployment, run `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` and `supabase/tests/run.sh`, then confirm:
 
-1. hosting and backend environment variables are configured;
-2. Supabase Auth redirect URLs include the deployed origin and base path (sign-up and reset emails redirect to `<base>/login`);
-3. the Stripe webhook points at `/api/webhook/stripe` and `STRIPE_WEBHOOK_SECRET` matches;
-4. the CSP matches actual third-party integrations and the API origin;
+1. hosting variables and Edge Function secrets are configured;
+2. Supabase Auth redirect URLs include the deployed origin and base path (`<base>/login`), and Google is enabled;
+3. the Stripe webhook points at `https://<project-ref>.supabase.co/functions/v1/stripe-webhook` and `STRIPE_WEBHOOK_SECRET` matches;
+4. the CSP matches actual third-party integrations;
 5. `/c/:slug` works anonymously;
-6. protected routes require authentication and the API returns `401` without a token;
-7. plan limits cannot be bypassed through direct API calls.
+6. protected routes require authentication;
+7. plan limits cannot be bypassed through direct PostgREST calls.
 
 ## 17. Operational readiness
 
@@ -650,10 +627,9 @@ Before opening a pull request:
 ```bash
 npx -y npm@11 ci
 npm run typecheck && npm run lint && npm test && npm run build
-cd backend && python -m pytest tests -q
 ```
 
-For changes to the legacy Supabase SQL:
+For changes under `supabase/` (migrations, RLS, SQL functions):
 
 ```bash
 PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run.sh
@@ -676,32 +652,27 @@ Prefer small, coherent changes that preserve a green verification pipeline.
 | `README.md` | Product, architecture, setup, quality and open items |
 | `docs/DEVELOPER.md` | Developer handbook and architecture conventions |
 | `memory/SPEC.md` | Living product and stack spec |
-| `backend/lib/settings.py` | Authoritative backend environment settings |
-| `backend/BLOG_PUBLISHING.md` | Blog publishing notes |
-| `supabase/tests/README.md` | Legacy database/RLS testing methodology |
+| `supabase/migrations/20261215000000_supabase_backend_cutover.sql` | Authoritative data rules (RLS, triggers, RPCs) |
+| `docs/stripe-setup.md`, `docs/google-sign-in.md`, `docs/oauth-provider.md` | Payments, Google sign-in and OAuth provider setup |
+| `supabase/tests/README.md` | Database/RLS testing methodology |
 | `.github/workflows/verify.yml` | CI quality gates |
 
 ## Open items
 
 Known gaps on this branch. Each is a fact about the code, not a plan.
 
-- Seven page files are not routed: `CardsPage`, `ContactsPage`, `SettingsPage`, `AnalyticsPage`, `EcoPage`, `Home`, `Dashboard` (kept by decision). `SettingsPage` and `AppLayout` still read the Supabase profile, which is now always null.
-- Deprecated and not used by the app's pricing or onboarding path: `supabase/functions/paypal-*` and the Supabase Stripe flow, `src/components/StripeCheckoutButton.tsx`, `PayPalSubscriptionButton.tsx`, `DigiConPayPalProvider.tsx` and the `src/config/paypalPlans.ts` / `stripePlans.ts` tier catalogue. `StripeCheckoutButton`, `PayPalSubscriptionButton` and `DigiConPayPalProvider` are not imported anywhere in `src/`. `src/lib/cardMutations.ts` (Supabase RPCs) is also not imported anywhere. The type `DigiConPlanId` from `paypalPlans.ts` is still imported by `entitlements.ts`, `Pricing.tsx` and `UpgradeRequiredDialog.tsx`.
-- PayPal is not supported by the API.
-- `src/pages/WalletExport.tsx` still calls the Supabase Edge Functions `apple-wallet-pass` and `google-wallet-pass`, which check Supabase state, not the API plan. The API `export_card` returns a vCard link and QR only, with no signed wallet pass, and `walletUpgradeMessage` copy still promises Apple Wallet.
-- Interim plan mapping in the frontend: API `pro` maps to `growth` and `business` to `enterprise` (`src/lib/account.ts`). `UpgradeRequiredDialog` and `suggestedPlan` still name legacy tiers.
-- A one-time Stripe payment grants the plan permanently; there is no renewal or expiry.
-- `landing_pwa` and `crm_pipeline` are listed as paid features but nothing in the backend gates them.
-- There is no unique index on `payment_transactions.session_id`.
-- Seeded demo accounts: rotate any password previously used (the old hard-coded one) and set `SEED_PASSWORD`.
+- Seven page files are not routed: `CardsPage`, `ContactsPage`, `SettingsPage`, `AnalyticsPage`, `EcoPage`, `Home`, `Dashboard` (kept by decision). `CardsPage`, `ContactsPage`, `AnalyticsPage` and `EcoPage` use the older `contacts`/`eco_stats` tables and the `create_business_card`/`update_business_card` RPCs; `Home` asks for `/status`, which no longer exists.
+- Deprecated and not used by the app's pricing or onboarding path: `src/components/StripeCheckoutButton.tsx` (it invokes a `stripe-create-checkout-session` function that does not exist), `src/config/stripePlans.ts`, `src/lib/cardMutations.ts`, and the `subscriptions` table with the `startup/starter/growth/enterprise` vocabulary.
+- Interim plan mapping in the frontend: `pro` maps to `growth` and `business` to `enterprise` (`src/lib/account.ts`). `UpgradeRequiredDialog` and `suggestedPlan` still name legacy tiers.
+- A one-time Stripe payment grants the plan permanently, including the yearly plan; there is no renewal or expiry.
+- `landing_pwa` and `crm_pipeline` are listed as paid features but nothing on the server gates them.
+- `connect_from_public_card()` is callable by anyone with a card slug and has no rate limit or bot check, and the connect form has no consent checkbox (Philippine Data Privacy Act).
+- The Stripe round trip and Google sign-in have not been exercised against the live project from CI; both need the dashboard and secrets set first.
 - Language preference is stored per browser (`localStorage`), not per account.
-- The scope of the Eco feature and a consent checkbox on public-card contact capture (Philippine Data Privacy Act) are undecided product items.
+- The scope of the Eco feature is an undecided product item.
 - Stale-tab chunk errors after a deploy show the error screen with Reload; there is no automatic self-heal yet.
-- The blog UI still reads and writes the Supabase `blog_posts` table directly rather than the API `/api/posts` routes.
 - Two accessibility settings systems: the visible `src/a11y/AccessibilityBar.tsx` (key `digicon-accessibility-preferences`, `data-accessibility-*` attributes) and `src/lib/a11y.tsx` (`useA11y`, key `digicon.a11y.v1`, `a11y-*` classes with no CSS). Its panel `AccessibilityTools` is not rendered, so the bar's Reduce motion never reaches AuthPage's `calm`; `src/a11y/a11y.ts` is an unused third provider.
-- The unused `StripeCheckoutButton.tsx` and `PayPalSubscriptionButton.tsx` build return URLs from `window.location.origin`, dropping the deploy base path (`/digicon/`).
-- Cross-origin QR download: with a separate API origin, the `download` attribute on the "Download QR image" link (`src/pages/WalletExport.tsx`) is ignored by browsers, so the PNG opens in a new tab instead of downloading.
-- `scripts/check-repo-complete.sh` lists `docs/stripe-setup.md`, which does not exist in the repository.
+- `scripts/check-repo-complete.sh` lists files that do not exist in the repository (`docs/stripe-setup.md` was added in this change; others such as `src/pages/LandingPage.tsx` are still listed).
 
 ## Final principle
 

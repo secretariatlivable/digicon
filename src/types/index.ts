@@ -1,4 +1,5 @@
-// Hand-written mirrors of the backend Pydantic models. Keep both sides in sync in one edit.
+// The data contract between pages and src/lib/api.ts. The Supabase side is
+// supabase/migrations/20261215000000_supabase_backend_cutover.sql (mapped in src/lib/dataMappers.ts).
 
 export interface User {
   id: string;
@@ -52,8 +53,6 @@ export interface PublicCardData extends DigitalCard {
 
 export interface CardExport {
   slug: string;
-  wallet_pass_url: string;
-  qr_url: string;
   note: string;
 }
 

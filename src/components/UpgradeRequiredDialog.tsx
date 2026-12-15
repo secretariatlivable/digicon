@@ -1,4 +1,4 @@
-import type { DigiConPlanId } from "@/config/paypalPlans";
+import type { DigiConPlanId } from "@/config/plans";
 import {
   Check,
   LockKeyhole,

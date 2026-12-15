@@ -246,7 +246,7 @@ export const TROUBLESHOOTING = {
       symptom: 'Wallet download is refused although your plan is active',
       cause:
         'Your subscription was charged but never recorded against your account, so the app still reads you as being on the free tier. Two separate faults could cause this, and both are ours.',
-      fix: 'Send us the email on the account and your PayPal or Stripe subscription reference. We reconcile it by hand and access is restored — you are not asked to pay again.',
+      fix: 'Send us the email on the account and your Stripe payment reference. We reconcile it by hand and access is restored — you are not asked to pay again.',
       ours: true,
     },
     {
@@ -268,11 +268,11 @@ export const TROUBLESHOOTING = {
 export const BILLING = {
   kicker: 'Billing',
   title: 'Payments, plans and the honest version',
-  lede: 'DigiCon bills through Stripe and PayPal. We never see or store your card number — both providers handle that directly.',
+  lede: 'DigiCon bills through Stripe. We never see or store your card number — Stripe handles that directly.',
   items: [
     {
       q: 'I paid, and I am still on the free tier',
-      a: 'This is a known fault and it is ours. Your subscription exists at the payment provider but was not recorded against your DigiCon account, so the app reads you as unsubscribed. Send us the email on your account and the subscription reference from your confirmation email — it starts with I- for PayPal or sub_ for Stripe — and we will restore access. You will not be charged again, and you do not need to cancel and resubscribe.',
+      a: 'This is a known fault and it is ours. Your subscription exists at the payment provider but was not recorded against your DigiCon account, so the app reads you as unsubscribed. Send us the email on your account and the subscription reference from your Stripe receipt email — it starts with cs_ or pi_ — and we will restore access. You will not be charged again, and you do not need to cancel and resubscribe.',
     },
     {
       q: 'How do I change or cancel my plan?',
@@ -280,7 +280,7 @@ export const BILLING = {
     },
     {
       q: 'Can I get a receipt or an invoice?',
-      a: 'Yes. Stripe and PayPal both email one at each renewal, and we can re-send or reissue with your company details on it if you need it for reimbursement. Ask and we will send it.',
+      a: 'Yes. Stripe emails a receipt for every payment, and we can re-send or reissue with your company details on it if you need it for reimbursement. Ask and we will send it.',
     },
     {
       q: 'What happens to my cards if I stop paying?',

@@ -69,8 +69,6 @@ public/networking.png
 public/sw.js
 scripts/preflight.mjs
 src/App.tsx
-src/components/DigiConPayPalProvider.tsx
-src/components/PayPalSubscriptionButton.tsx
 src/components/StripeCheckoutButton.tsx
 src/components/UpgradeRequiredDialog.tsx
 src/components/a11y/AccessibilityTools.tsx
@@ -91,7 +89,7 @@ src/components/ui/Section.tsx
 src/components/ui/SectionBanner.tsx
 src/components/ui/Tiles.tsx
 src/components/ui/Tooltip.tsx
-src/config/paypalPlans.ts
+src/config/plans.ts
 src/config/stripePlans.ts
 src/content/landing.ts
 src/index.css
@@ -116,10 +114,11 @@ src/pages/SettingsPage.tsx
 src/vite-env.d.ts
 supabase/functions/apple-wallet-pass/index.ts
 supabase/functions/google-wallet-pass/index.ts
-supabase/functions/paypal-create-subscription/index.ts
-supabase/functions/paypal-webhook/index.ts
-supabase/functions/stripe-create-checkout-session/index.ts
+supabase/functions/stripe-checkout/index.ts
 supabase/functions/stripe-webhook/index.ts
+supabase/functions/stripe-payment-status/index.ts
+supabase/functions/_shared/stripe.ts
+supabase/functions/_shared/supabaseClients.ts
 tailwind.config.js
 tools/gen_banners.py
 tools/gen_brand.py

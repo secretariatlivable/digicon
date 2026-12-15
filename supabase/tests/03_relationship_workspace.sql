@@ -1,0 +1,340 @@
+/*
+ * 03_relationship_workspace.sql — assertions for the FastAPI → Supabase cutover
+ * (20261215000000_supabase_backend_cutover.sql): the Relationship Workspace
+ * tables, public card capture, dashboard/analytics, onboarding, admin and
+ * billing functions.
+ *
+ * Runs after 01 (fixtures and the test.* harness). At this point user 1 is on
+ * Pro with three cards and user 2 is on the free plan with none.
+ */
+
+\set ON_ERROR_STOP on
+SET client_min_messages = warning;
+
+RESET ROLE;
+SELECT slug AS card_slug FROM business_cards WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' \gset
+SELECT slug AS hidden_slug FROM business_cards WHERE id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' \gset
+
+/* ------------------------------------------------------------------ */
+/*  1. Relationships, timeline, follow-ups (user 2)                    */
+/* ------------------------------------------------------------------ */
+
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+SET ROLE authenticated;
+
+INSERT INTO relationships (id, name, company, met_at, status, source, tags)
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Ana Reyes', 'Reyes Foods', 'PCCI Mixer',
+        'Qualified', 'public_card', ARRAY['food', 'cebu']);
+
+SELECT test.ok(
+  'relationships: owner can create, user_id defaults to auth.uid()',
+  (SELECT user_id = '22222222-2222-4222-8222-222222222222' FROM relationships
+    WHERE id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+);
+
+SELECT test.ok(
+  'relationships: a client CANNOT claim source=public_card',
+  (SELECT source = 'manual' FROM relationships WHERE id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+);
+
+SELECT test.ok(
+  'relationships: manual create opens the timeline with "Added to network"',
+  (SELECT summary = 'Met at PCCI Mixer.' FROM interactions
+    WHERE relationship_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' AND kind = 'Added to network')
+);
+
+SELECT test.must_fail(
+  'relationships: status is enforced at the field level',
+  $sql$INSERT INTO relationships (name, status) VALUES ('Bad Status', 'Bestie')$sql$,
+  '23514'
+);
+
+SELECT test.must_fail(
+  'relationships: health stays within 0–100',
+  $sql$INSERT INTO relationships (name, health) VALUES ('Too Healthy', 101)$sql$,
+  '23514'
+);
+
+INSERT INTO followups (id, relationship_id, title, due_date)
+VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        'Send the proposal', DATE '2020-01-01');
+
+SELECT test.ok(
+  'followups_with_contact: decorates with contact and marks overdue',
+  (SELECT contact_name = 'Ana Reyes' AND contact_company = 'Reyes Foods' AND overdue
+     FROM followups_with_contact WHERE id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+);
+
+SELECT test.ok(
+  'relationships_with_next_action: surfaces the earliest open follow-up',
+  (SELECT next_action = 'Send the proposal' AND next_action_due = '2020-01-01'
+     FROM relationships_with_next_action WHERE id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+);
+
+SELECT test.ok(
+  'relationships_with_next_action: tag filter works via array containment',
+  (SELECT count(*) = 1 FROM relationships_with_next_action WHERE tags @> ARRAY['cebu'])
+);
+
+UPDATE relationships SET last_interaction = '2001-01-01'
+ WHERE id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+SELECT test.ok(
+  'relationships: a client CANNOT rewrite last_interaction',
+  (SELECT last_interaction > now() - interval '1 hour' FROM relationships
+    WHERE id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+);
+
+UPDATE followups SET status = 'Completed' WHERE id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+SELECT test.ok(
+  'followups: completing one logs "Follow-up completed" on the timeline',
+  (SELECT count(*) = 1 FROM interactions
+    WHERE relationship_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+      AND kind = 'Follow-up completed' AND summary = 'Send the proposal')
+);
+
+SELECT test.ok(
+  'followups: a completed follow-up is no longer overdue',
+  (SELECT NOT overdue FROM followups_with_contact WHERE id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+);
+
+INSERT INTO interactions (relationship_id, kind, summary)
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Note', 'Prefers Viber.');
+
+SELECT test.ok(
+  'interactions: owner can add a note',
+  (SELECT count(*) = 3 FROM interactions WHERE relationship_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+);
+
+SELECT test.ok(
+  'dashboard: counts the caller''s workspace',
+  (SELECT (d ->> 'connections')::int = 1 AND (d ->> 'followups_completed')::int = 1
+          AND d ->> 'plan' = 'free'
+     FROM digicon_dashboard() d)
+);
+
+SELECT test.must_fail(
+  'analytics: free plan gets DC402',
+  $sql$SELECT digicon_analytics()$sql$,
+  'DC402'
+);
+
+SELECT test.must_fail(
+  'card export: free plan gets DC402',
+  $sql$SELECT digicon_card_export('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')$sql$,
+  'DC402'
+);
+
+SELECT test.ok(
+  'entitlements: six features, all locked on free',
+  (SELECT jsonb_array_length(e) = 6
+          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(e) x WHERE (x ->> 'allowed')::boolean)
+     FROM digicon_entitlements() e)
+);
+
+SELECT digicon_complete_onboarding('Other Two', 'Partner', 'Other Co', '+639170000009', '', 'Grow sales', 'sales');
+
+SELECT test.ok(
+  'onboarding: marks the profile onboarded and saves the fields',
+  (SELECT onboarded AND title = 'Partner' AND networking_goal = 'Grow sales' FROM profiles
+    WHERE id = '22222222-2222-4222-8222-222222222222')
+);
+
+SELECT test.ok(
+  'onboarding: creates exactly one first card with a slug',
+  (SELECT count(*) = 1 AND bool_and(slug = 'other-two-primary' AND template = 'sales')
+     FROM business_cards WHERE user_id = '22222222-2222-4222-8222-222222222222')
+);
+
+SELECT digicon_complete_onboarding('Other Two', 'Partner', 'Other Co');
+
+SELECT test.ok(
+  'onboarding: re-running does not create a second card',
+  (SELECT count(*) = 1 FROM business_cards WHERE user_id = '22222222-2222-4222-8222-222222222222')
+);
+
+SELECT test.must_fail(
+  'admin: non-admins CANNOT read admin stats',
+  $sql$SELECT digicon_admin_stats()$sql$,
+  '42501'
+);
+
+SELECT test.must_fail(
+  'admin: non-admins CANNOT change plans',
+  $sql$SELECT digicon_admin_set_plan('22222222-2222-4222-8222-222222222222', 'pro')$sql$,
+  '42501'
+);
+
+/* ------------------------------------------------------------------ */
+/*  2. Isolation between users                                         */
+/* ------------------------------------------------------------------ */
+
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'isolation: another user CANNOT see the relationship, timeline or follow-ups',
+  (SELECT count(*) = 0 FROM relationships WHERE id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+  AND (SELECT count(*) = 0 FROM interactions WHERE relationship_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+  AND (SELECT count(*) = 0 FROM followups_with_contact)
+);
+
+SELECT test.must_fail(
+  'isolation: CANNOT attach an interaction to another user''s relationship',
+  $sql$INSERT INTO interactions (relationship_id, kind, summary)
+       VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Note', 'sneaky')$sql$,
+  '42501'
+);
+
+SELECT test.must_fail(
+  'isolation: CANNOT attach a follow-up to another user''s relationship',
+  $sql$INSERT INTO followups (relationship_id, title, due_date)
+       VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'sneaky', DATE '2030-01-01')$sql$,
+  '42501'
+);
+
+SELECT test.ok(
+  'analytics: Pro users get six trend buckets',
+  (SELECT jsonb_array_length(a -> 'trend') = 6 AND jsonb_typeof(a -> 'insights') = 'array'
+     FROM digicon_analytics() a)
+);
+
+SELECT test.ok(
+  'card export: Pro users get their card''s slug',
+  (SELECT e ->> 'slug' = :'card_slug' FROM digicon_card_export('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') e)
+);
+
+/* ------------------------------------------------------------------ */
+/*  3. Public card and capture (anon)                                  */
+/* ------------------------------------------------------------------ */
+
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', false);
+SET ROLE anon;
+
+SELECT test.ok(
+  'get_public_card: anon reads a published card by slug, with owner_plan',
+  (SELECT c ->> 'name' = 'Owner One' AND c ->> 'owner_plan' = 'pro' AND NOT (c ? 'user_id')
+     FROM get_public_card(:'card_slug') c)
+);
+
+SELECT test.must_fail(
+  'get_public_card: unpublished cards are DC404',
+  format('SELECT get_public_card(%L)', :'hidden_slug'),
+  'DC404'
+);
+
+SELECT test.ok(
+  'connect_from_public_card: anon can share their details',
+  (SELECT (r ->> 'ok')::boolean AND r ->> 'owner_name' = 'Owner One'
+     FROM connect_from_public_card(:'card_slug', 'Maria Santos', 'maria@santos.ph', '', 'Santos Co',
+                                   'CEO', 'Davao Expo', 'Let''s talk') r)
+);
+
+SELECT test.must_fail(
+  'connect_from_public_card: rejects a one-letter name',
+  format('SELECT connect_from_public_card(%L, %L)', :'card_slug', 'M'),
+  '22023'
+);
+
+SELECT test.must_fail(
+  'anon: CANNOT read relationships directly',
+  $sql$SELECT count(*) FROM relationships$sql$,
+  '42501'
+);
+
+SELECT test.must_fail(
+  'anon: CANNOT read payment transactions',
+  $sql$SELECT count(*) FROM payment_transactions$sql$,
+  '42501'
+);
+
+SELECT test.ok(
+  'billing_plans: the price book is public',
+  (SELECT count(*) = 2 FROM billing_plans)
+);
+
+RESET ROLE;
+
+SELECT test.ok(
+  'get_public_card: counts the view',
+  (SELECT views = 1 FROM business_cards WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+);
+
+SELECT test.ok(
+  'connect_from_public_card: lands as an inbound connection in the owner''s workspace',
+  (SELECT source = 'public_card' AND status = 'New' AND event = 'Davao Expo'
+          AND tags = ARRAY['inbound', 'card-scan']
+          AND user_id = '11111111-1111-4111-8111-111111111111'
+     FROM relationships WHERE email = 'maria@santos.ph')
+);
+
+SELECT test.ok(
+  'connect_from_public_card: logs "Connected via card" with the message',
+  (SELECT count(*) = 1 FROM interactions i JOIN relationships r ON r.id = i.relationship_id
+    WHERE r.email = 'maria@santos.ph' AND i.kind = 'Connected via card' AND i.summary = 'Let''s talk')
+);
+
+/* ------------------------------------------------------------------ */
+/*  4. Admin                                                           */
+/* ------------------------------------------------------------------ */
+
+UPDATE profiles SET role = 'admin' WHERE id = '11111111-1111-4111-8111-111111111111';
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'admin: stats count every user',
+  (SELECT (s ->> 'users')::int = 2 AND (s ->> 'paid_users')::int = 1 FROM digicon_admin_stats() s)
+);
+
+SELECT test.ok(
+  'admin: users list maps role to super_admin',
+  (SELECT bool_or(u ->> 'role' = 'super_admin') FROM jsonb_array_elements(digicon_admin_users()) u)
+);
+
+SELECT test.ok(
+  'admin: can move a user to Pro',
+  (SELECT u ->> 'plan' = 'pro'
+     FROM digicon_admin_set_plan('22222222-2222-4222-8222-222222222222', 'pro') u)
+);
+
+SELECT test.must_fail(
+  'admin: only free or pro can be set',
+  $sql$SELECT digicon_admin_set_plan('22222222-2222-4222-8222-222222222222', 'platinum')$sql$,
+  '22023'
+);
+
+RESET ROLE;
+
+/* ------------------------------------------------------------------ */
+/*  5. Cascades                                                        */
+/* ------------------------------------------------------------------ */
+
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+SET ROLE authenticated;
+DELETE FROM relationships WHERE id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+RESET ROLE;
+
+SELECT test.ok(
+  'delete: removing a relationship removes its timeline and follow-ups',
+  (SELECT count(*) = 0 FROM interactions WHERE relationship_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+  AND (SELECT count(*) = 0 FROM followups WHERE relationship_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+);
+
+/* ------------------------------------------------------------------ */
+/*  6. Google sign-in provisioning                                     */
+/* ------------------------------------------------------------------ */
+
+INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+  ('33333333-3333-4333-8333-333333333333', 'google.user@gmail.com',
+   '{"name":"Gina Google","picture":"https://lh3.googleusercontent.com/a/photo","email_verified":true}'::jsonb);
+
+SELECT test.ok(
+  'handle_new_user: Google name and picture become the profile name and avatar',
+  (SELECT full_name = 'Gina Google' AND avatar_url = 'https://lh3.googleusercontent.com/a/photo'
+          AND plan = 'free' AND NOT onboarded
+     FROM profiles WHERE id = '33333333-3333-4333-8333-333333333333')
+);

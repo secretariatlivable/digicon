@@ -1,8 +1,7 @@
 /**
- * Account state derived from the backend's GET /api/auth/me.
+ * Account state derived from apiGet("/auth/me") (the caller's `profiles` row).
  *
- * The API owns user, plan, role and onboarding. Supabase is used for the
- * browser session only. Type-only imports keep this module free of runtime
+ * Plan and role are server-owned columns: users cannot change them. Type-only imports keep this module free of runtime
  * dependencies so it can be unit-tested in a plain node environment.
  */
 

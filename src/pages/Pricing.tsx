@@ -6,14 +6,14 @@ import { PublicLayout } from "@/components/layout/Layouts";
 import { SectionHeading } from "@/components/kit";
 import { UpgradeRequiredDialog } from "@/components/UpgradeRequiredDialog";
 import { buttonVariants } from "@/components/ui/button";
-// Session comes from Supabase Auth; the plan itself (isPaid) is derived from the
-// FastAPI account, which is also where the paid plans below are priced.
+// Session and plan (isPaid) both come from Supabase: the plan is profiles.plan, and
+// the paid plans below are priced in public.billing_plans and charged through Stripe.
 import { useAuth } from "@/lib/auth";
 import { apiGet } from "@/lib/api";
 import { formatPlanPrice, PAID_FEATURES, type PlanOption } from "@/lib/pricing";
 import { STARTUP_MAX_CARDS } from "@/lib/entitlements";
 import { cn } from "@/lib/utils";
-import type { DigiConPlanId } from "@/config/paypalPlans";
+import type { DigiConPlanId } from "@/config/plans";
 
 const FREE_FEATURES = [
   `${STARTUP_MAX_CARDS} digital business cards`,

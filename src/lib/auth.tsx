@@ -1,9 +1,9 @@
 /**
  * DigiCon authentication context.
  *
- * Supabase Auth is the browser session provider only. User, plan, role and
- * onboarding state come from the backend's GET /api/auth/me, which receives the
- * Supabase access token through src/lib/api.ts.
+ * Supabase Auth provides the session (email + password, or Google). User, plan,
+ * role and onboarding state come from the caller's `profiles` row, loaded with
+ * apiGet("/auth/me") in src/lib/api.ts.
  */
 
 import {
@@ -81,6 +81,11 @@ export type AuthContextType = {
   sendPasswordReset: (
     email: string,
   ) => Promise<{ error: string | null; errorCode: SignUpErrorCode | null }>;
+  /**
+   * Starts "Continue with Google". On success the browser leaves for Google and
+   * comes back to /login (PKCE code in the URL), which then forwards to returnTo.
+   */
+  signInWithGoogle: (returnTo?: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 };
@@ -205,6 +210,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: errorCode ? null : error.message, errorCode };
   }, []);
 
+  const signInWithGoogle = useCallback(async (returnTo = "/dashboard") => {
+    const back = `/login?returnTo=${encodeURIComponent(returnTo)}`;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: appUrl(back),
+        // Always show the account chooser, so a shared device can switch accounts.
+        queryParams: { prompt: "select_account" },
+      },
+    });
+    return { error: error?.message ?? null };
+  }, []);
+
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
     if (error) console.error("[DigiCon] Sign out failed:", error);
@@ -238,6 +256,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       resendConfirmation,
       sendPasswordReset,
+      signInWithGoogle,
       signOut,
       refreshProfile,
     }),
@@ -251,6 +270,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       resendConfirmation,
       sendPasswordReset,
+      signInWithGoogle,
       signOut,
       refreshProfile,
     ],

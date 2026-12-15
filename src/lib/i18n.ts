@@ -89,6 +89,9 @@ export type TranslationKey =
   | 'auth.email'
   | 'auth.password'
   | 'auth.signIn'
+  | 'auth.continueWithGoogle'
+  | 'auth.orWithEmail'
+  | 'auth.errorGoogle'
   | 'auth.signUp'
   | 'auth.fullName'
   | 'auth.companyName'
@@ -333,6 +336,9 @@ const en: Record<TranslationKey, string> = {
   'auth.email': 'Email',
   'auth.password': 'Password',
   'auth.signIn': 'Sign In',
+  'auth.continueWithGoogle': 'Continue with Google',
+  'auth.orWithEmail': 'or use your email',
+  'auth.errorGoogle': "We couldn't sign you in with Google. Please try again.",
   'auth.signUp': 'Create Account',
   'auth.fullName': 'Full Name',
   'auth.companyName': 'Company Name',
@@ -582,6 +588,9 @@ const fil: Record<TranslationKey, string> = {
   'auth.email': 'Email',
   'auth.password': 'Password',
   'auth.signIn': 'Mag Sign In',
+  'auth.continueWithGoogle': 'Magpatuloy gamit ang Google',
+  'auth.orWithEmail': 'o gamitin ang iyong email',
+  'auth.errorGoogle': 'Hindi ka namin ma-sign in gamit ang Google. Pakisubukang muli.',
   'auth.signUp': 'Gumawa ng Account',
   'auth.fullName': 'Buong Pangalan',
   'auth.companyName': 'Pangalan ng Kumpanya',

@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { apiGet, apiPost, apiUrl } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
+import { vcardFileName, vcardHref } from "@/lib/cardAssets";
 import type { PublicCardData } from "@/types";
 
 export default function PublicCard() {
@@ -67,7 +68,8 @@ export default function PublicCard() {
 
             <div className="grid grid-cols-2 gap-2">
               <a
-                href={apiUrl(`/public/cards/${slug}/vcard`)}
+                href={vcardHref(card.data)}
+                download={vcardFileName(card.data)}
                 className={buttonVariants({ variant: "outline" })}
                 data-testid="public-card-save-contact"
               >

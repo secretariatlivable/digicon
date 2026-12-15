@@ -44,7 +44,7 @@ SELECT test.ok(
   'trusted RPC: update executable by authenticated',
   has_function_privilege(
     'authenticated',
-    'public.update_business_card(uuid,text,text,text,text,text,text,text,text,text,text,text,text)',
+    'public.update_business_card(uuid,text,text,text,text,text,text,text,text,text,text,text,text,text)',
     'EXECUTE'
   )
 );
