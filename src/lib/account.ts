@@ -20,6 +20,9 @@ export type MeResponse = {
   avatar_url: string;
   networking_goal: string;
   onboarded: boolean;
+  /** Optional so older payloads (and tests) without links still map. */
+  website?: string;
+  socials?: { label: string; url: string }[];
 };
 
 export type AccountState = {
@@ -63,6 +66,8 @@ export function toAccountState(me: MeResponse | null): AccountState {
       avatar_url: me.avatar_url,
       networking_goal: me.networking_goal,
       onboarded: me.onboarded,
+      website: me.website ?? "",
+      socials: me.socials ?? [],
     },
     plan,
     isPaid,

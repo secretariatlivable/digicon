@@ -13,6 +13,10 @@ export interface User {
   avatar_url: string;
   networking_goal: string;
   onboarded: boolean;
+  /** Personal or company website (http/https), "" when unset. */
+  website: string;
+  /** Up to 10 social profiles, e.g. { label: "LinkedIn", url: "https://…" }. */
+  socials: Social[];
 }
 
 export interface Social {

@@ -67,6 +67,7 @@ The strategic category is the **missing middle between the digital business card
 | Localization | English and Filipino/Tagalog support infrastructure (preference stored per browser) |
 | Content | Blog and resources pages, admin blog editor |
 | Sign-in | Supabase Auth: email + password and Continue with Google ([docs/google-sign-in.md](docs/google-sign-in.md)) |
+| Profile | Name, role, company, phone, photo, networking goal, website and up to 10 social links (Settings); http/https links only, enforced by the database |
 | Quality controls | Frontend typecheck, lint, build and vitest; PostgreSQL migration and RLS assertions |
 
 Some capabilities described in product or architecture documentation are still evolving. Treat the code in `src/` and `supabase/`, and the deployment configuration, as the executable source of truth. Known gaps are listed in [Open items](#open-items).
@@ -479,11 +480,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run.sh
 
 Schema changes are timestamped, idempotent migrations in `supabase/migrations/`; every new table enables RLS with explicit per-operation policies in the same migration. Apply them with `supabase db push` (or paste a migration into the SQL editor). `supabase/tests/run.sh` applies every migration twice (idempotency) and runs the numbered assertion files, `01_…` to `99_report.sql`.
 
-To make an account an admin, run in the SQL editor:
-
-```sql
-update public.profiles set role = 'admin' where email = 'you@example.com';
-```
+Super admins are set by confirmed email in `public.digicon_super_admins` (migration `20261215010000_super_admins_and_profile_links.sql`): Alvin Silva's `alvin.silva@asilvainnovations.com`, `alvin.silva@cognitioplus.com` and `alvinsilva77777@gmail.com`, titled "Systems Architect, Developer, Programmer". An account on the list becomes a super admin when it signs up with Google or confirms its email address; an unconfirmed address gets nothing. The table has RLS with no policies, so no client can read or change it: add an admin with a migration that inserts a row.
 
 ## 15. CI and quality gates
 
