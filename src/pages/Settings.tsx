@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Eye, LogOut, ShieldCheck } from "lucide-react";
+import { Eye, Globe, LogOut, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PremiumBadge, SectionHeading } from "@/components/kit";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -9,15 +9,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiGet, apiPatch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { cleanProfileLinks, MAX_PROFILE_SOCIALS } from "@/lib/dataMappers";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import type { Entitlement, User } from "@/types";
+import type { Entitlement, Social, User } from "@/types";
+
+// Suggestions only: any name is allowed.
+const SOCIAL_SUGGESTIONS = ["LinkedIn", "Facebook", "Instagram", "X", "TikTok", "YouTube", "GitHub", "Threads", "Viber", "WhatsApp"];
 
 export default function Settings() {
   const { user, isPaid, refreshProfile } = useAuth();
   const { endSession } = useSession();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", title: "", company: "", phone: "", avatar_url: "", networking_goal: "" });
+  const [website, setWebsite] = useState("");
+  const [socials, setSocials] = useState<Social[]>([]);
 
   useEffect(() => {
     if (user) {
@@ -29,19 +35,27 @@ export default function Settings() {
         avatar_url: user.avatar_url,
         networking_goal: user.networking_goal,
       });
+      setWebsite(user.website ?? "");
+      setSocials(user.socials?.length ? user.socials : []);
     }
   }, [user]);
 
   const entitlements = useQuery({ queryKey: ["entitlements"], queryFn: () => apiGet<Entitlement[]>("/entitlements") });
 
   const save = useMutation({
-    mutationFn: () => apiPatch<User>("/auth/profile", form),
+    mutationFn: () => {
+      // The database rejects anything but http(s) links too; this explains it first.
+      const links = cleanProfileLinks(website, socials);
+      if (links.problem) throw new Error(links.problem);
+      return apiPatch<User>("/auth/profile", { ...form, website: links.website, socials: links.socials });
+    },
     onSuccess: async () => {
       // AuthProvider owns the account state; reload it so every screen sees the new profile.
       await refreshProfile();
       toast.success("Profile updated");
     },
-    onError: () => toast.error("Couldn't save your profile."),
+    onError: (err) =>
+      toast.error(err instanceof Error && !("status" in err) ? err.message : "Couldn't save your profile."),
   });
 
   return (
@@ -75,6 +89,91 @@ export default function Settings() {
           <Label htmlFor="st-avatar">Profile photo URL</Label>
           <Input id="st-avatar" value={form.avatar_url} onChange={(e) => setForm({ ...form, avatar_url: e.target.value })} data-testid="settings-avatar" />
         </div>
+
+        <fieldset className="space-y-3 border-t border-border pt-4" aria-describedby="st-links-hint">
+          <legend className="label-caps">Website and social media</legend>
+          <p id="st-links-hint" className="dense text-xs text-muted-foreground">
+            Web addresses only (https://…). You can add up to {MAX_PROFILE_SOCIALS} social links.
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="st-website">Website</Label>
+            <div className="relative">
+              <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input
+                id="st-website"
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder="https://yourcompany.com"
+                className="pl-9"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                data-testid="settings-website"
+              />
+            </div>
+          </div>
+          <datalist id="st-social-suggestions">
+            {SOCIAL_SUGGESTIONS.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <ul className="space-y-2" aria-label="Social media links" data-testid="settings-socials">
+            {socials.map((link, index) => (
+              <li key={index} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-end gap-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor={`st-social-label-${index}`}>Site</Label>
+                  <Input
+                    id={`st-social-label-${index}`}
+                    list="st-social-suggestions"
+                    placeholder="LinkedIn"
+                    maxLength={40}
+                    value={link.label}
+                    onChange={(e) =>
+                      setSocials((all) => all.map((s, i) => (i === index ? { ...s, label: e.target.value } : s)))
+                    }
+                    data-testid={`settings-social-label-${index}`}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor={`st-social-url-${index}`}>Profile URL</Label>
+                  <Input
+                    id={`st-social-url-${index}`}
+                    type="url"
+                    inputMode="url"
+                    placeholder="https://linkedin.com/in/you"
+                    value={link.url}
+                    onChange={(e) =>
+                      setSocials((all) => all.map((s, i) => (i === index ? { ...s, url: e.target.value } : s)))
+                    }
+                    data-testid={`settings-social-url-${index}`}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={`Remove ${link.label || "this"} link`}
+                  onClick={() => setSocials((all) => all.filter((_, i) => i !== index))}
+                  data-testid={`settings-social-remove-${index}`}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={socials.length >= MAX_PROFILE_SOCIALS}
+            onClick={() => setSocials((all) => [...all, { label: "", url: "" }])}
+            data-testid="settings-social-add"
+          >
+            <Plus className="mr-2 h-4 w-4" aria-hidden />
+            Add social link
+          </Button>
+        </fieldset>
+
         <Button onClick={() => save.mutate()} disabled={save.isPending} data-testid="settings-save">
           {save.isPending ? "Saving…" : "Save profile"}
         </Button>

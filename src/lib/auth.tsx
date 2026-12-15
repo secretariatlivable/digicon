@@ -49,6 +49,8 @@ export type AuthUser = {
   avatar_url: string;
   networking_goal: string;
   onboarded: boolean;
+  website: string;
+  socials: { label: string; url: string }[];
 };
 
 export type AuthContextType = {
