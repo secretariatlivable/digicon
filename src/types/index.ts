@@ -17,6 +17,8 @@ export interface User {
   website: string;
   /** Up to 10 social profiles, e.g. { label: "LinkedIn", url: "https://…" }. */
   socials: Social[];
+  /** End of a paid term (ISO); null for free or open-ended plans. */
+  plan_expires_at: string | null;
 }
 
 export interface Social {
@@ -185,6 +187,7 @@ export interface AdminUserRow {
   name: string;
   role: string;
   plan: string;
+  plan_expires_at?: string | null;
   onboarded: boolean;
   connections: number;
 }

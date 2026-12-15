@@ -57,5 +57,8 @@ them with a migration, never from the client.
    `select * from payment_transactions order by created_at desc limit 1;` → `paid`.
 5. Stripe Dashboard → the webhook shows a `200` delivery.
 
-Known limit: a payment grants Pro permanently (no renewal or expiry), the same
-behaviour as the former FastAPI backend.
+Each payment buys one term (a month or a year) and extends
+`profiles.plan_expires_at` from the later of today and the current expiry. When the
+term ends, every paid feature locks again until the person pays to extend; there is no
+automatic renewal. Check with
+`select plan, plan_expires_at from profiles where email = '…';`.

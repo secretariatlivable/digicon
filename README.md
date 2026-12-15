@@ -295,7 +295,7 @@ Stripe is the only payment provider. The Edge Functions call the Stripe REST API
 - `stripe-webhook` verifies `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET` (5-minute replay window) and grants the plan on a paid `checkout.session.completed` or `checkout.session.async_payment_succeeded`;
 - both paths grant through `digicon_grant_payment()`, which is idempotent and executable only by the service role.
 
-A successful payment sets the plan permanently: there is no subscription renewal or expiry. Setup: [docs/stripe-setup.md](docs/stripe-setup.md).
+Each payment buys one term: `pro_monthly` adds a month and `pro_yearly` a year to `profiles.plan_expires_at`, counted from the later of today and the current expiry. `active_plan_for()` treats an expired plan as free, so every paid check lapses together. Payments are one-off (no automatic renewal); Billing shows the end date and lets the person extend. Admin grants are open-ended. Setup: [docs/stripe-setup.md](docs/stripe-setup.md).
 
 ### Plan vocabulary
 
@@ -661,7 +661,7 @@ Known gaps on this branch. Each is a fact about the code, not a plan.
 - Seven page files are not routed: `CardsPage`, `ContactsPage`, `SettingsPage`, `AnalyticsPage`, `EcoPage`, `Home`, `Dashboard` (kept by decision). `CardsPage`, `ContactsPage`, `AnalyticsPage` and `EcoPage` use the older `contacts`/`eco_stats` tables and the `create_business_card`/`update_business_card` RPCs; `Home` asks for `/status`, which no longer exists.
 - Deprecated and not used by the app's pricing or onboarding path: `src/components/StripeCheckoutButton.tsx` (it invokes a `stripe-create-checkout-session` function that does not exist), `src/config/stripePlans.ts`, `src/lib/cardMutations.ts`, and the `subscriptions` table with the `startup/starter/growth/enterprise` vocabulary.
 - Interim plan mapping in the frontend: `pro` maps to `growth` and `business` to `enterprise` (`src/lib/account.ts`). `UpgradeRequiredDialog` and `suggestedPlan` still name legacy tiers.
-- A one-time Stripe payment grants the plan permanently, including the yearly plan; there is no renewal or expiry.
+- Paid terms do not renew automatically (one-off Checkout payments, not Stripe subscriptions); there is no reminder email before a term ends.
 - `landing_pwa` and `crm_pipeline` are listed as paid features but nothing on the server gates them.
 - `connect_from_public_card()` is callable by anyone with a card slug and has no rate limit or bot check, and the connect form has no consent checkbox (Philippine Data Privacy Act).
 - The Stripe round trip and Google sign-in have not been exercised against the live project from CI; both need the dashboard and secrets set first.

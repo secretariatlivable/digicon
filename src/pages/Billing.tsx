@@ -156,7 +156,7 @@ export function PaymentSuccess() {
               You're on DigiCon Pro
             </h1>
             <p className="dense mt-2 text-sm text-muted-foreground">
-              Analytics, the Relationship Workspace pipeline, contact card export and unlimited cards are now unlocked.
+              Analytics, the Relationship Workspace pipeline, wallet and contact card export and unlimited cards are now unlocked.
             </p>
             <Button className="mt-5 w-full" onClick={() => navigate("/analytics")} data-testid="payment-success-cta">
               Open my analytics
@@ -198,6 +198,11 @@ export function PaymentCancel() {
   );
 }
 
+/** "15 January 2027" in the reader's locale. */
+export function formatTermEnd(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+}
+
 export function Billing() {
   const { user, isPaid } = useAuth();
   const plans = useQuery({ queryKey: ["plans"], queryFn: () => apiGet<PlanOption[]>("/payments/plans") });
@@ -216,8 +221,15 @@ export function Billing() {
           </div>
           {isPaid && <PremiumBadge />}
         </div>
-        {!isPaid && (
+        {isPaid && user?.plan_expires_at && (
+          <p className="dense mt-3 text-sm" data-testid="billing-expires">
+            Pro is active until <strong>{formatTermEnd(user.plan_expires_at)}</strong>. Paying again adds a month or a
+            year from that date, so nothing is lost by renewing early.
+          </p>
+        )}
+        {(!isPaid || user?.plan_expires_at) && (
           <div className="mt-5 space-y-2">
+            {isPaid && <p className="label-caps">Extend Pro</p>}
             {plans.data?.map((p) => (
               <Link
                 key={p.id}
@@ -233,8 +245,9 @@ export function Billing() {
         )}
         {isPaid && (
           <p className="dense mt-4 text-sm text-muted-foreground">
-            Your Pro features are active. Subscription state is verified server-side from your
-            payment records — nothing is unlocked by the browser alone.
+            {user?.plan_expires_at
+              ? "Your Pro features are active. Payments are one-off (no automatic renewal): you are never charged again unless you choose to extend."
+              : "Your Pro features are active with no end date."}
           </p>
         )}
       </section>

@@ -438,3 +438,144 @@ SELECT test.ok(
   'super admin: a user still CANNOT demote or promote themselves',
   (SELECT role = 'admin' FROM profiles WHERE id = '55555555-5555-4555-8555-555555555555')
 );
+
+/* ------------------------------------------------------------------ */
+/*  9. Paid plan terms                                                 */
+/* ------------------------------------------------------------------ */
+
+-- User 2 was moved to Pro by an admin (open-ended); reset to free for these checks.
+UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '22222222-2222-4222-8222-222222222222';
+
+SET ROLE service_role;
+SELECT digicon_grant_payment('cs_month_1', '22222222-2222-4222-8222-222222222222', 'pro_monthly');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: a monthly payment unlocks Pro for about a month',
+  (SELECT plan = 'pro' AND plan_expires_at BETWEEN now() + interval '27 days' AND now() + interval '32 days'
+     FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
+  AND active_plan_for('22222222-2222-4222-8222-222222222222') = 'pro'
+);
+
+SET ROLE service_role;
+SELECT digicon_grant_payment('cs_year_1', '22222222-2222-4222-8222-222222222222', 'pro_yearly');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: paying again extends from the current expiry, not from today',
+  (SELECT plan_expires_at > now() + interval '1 year 27 days' FROM profiles
+    WHERE id = '22222222-2222-4222-8222-222222222222')
+);
+
+UPDATE profiles SET plan_expires_at = now() - interval '1 day'
+ WHERE id = '22222222-2222-4222-8222-222222222222';
+
+SELECT test.ok(
+  'plan term: an expired Pro counts as free everywhere',
+  active_plan_for('22222222-2222-4222-8222-222222222222') = 'free'
+  AND NOT digicon_is_paid('22222222-2222-4222-8222-222222222222')
+);
+
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+SET ROLE authenticated;
+
+SELECT test.must_fail(
+  'plan term: analytics locks again after expiry',
+  $sql$SELECT digicon_analytics()$sql$,
+  'DC402'
+);
+
+UPDATE profiles SET plan_expires_at = now() + interval '10 years'
+ WHERE id = '22222222-2222-4222-8222-222222222222';
+
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: a user CANNOT extend their own expiry',
+  (SELECT plan_expires_at < now() FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
+);
+
+SET ROLE service_role;
+SELECT digicon_grant_payment('cs_month_2', '22222222-2222-4222-8222-222222222222', 'pro_monthly');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: paying after expiry starts a fresh month from today',
+  (SELECT plan_expires_at BETWEEN now() + interval '27 days' AND now() + interval '32 days'
+     FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
+);
+
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+SET ROLE authenticated;
+SELECT digicon_admin_set_plan('33333333-3333-4333-8333-333333333333', 'pro');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: an admin grant is open-ended',
+  (SELECT plan = 'pro' AND plan_expires_at IS NULL FROM profiles WHERE id = '33333333-3333-4333-8333-333333333333')
+  AND active_plan_for('33333333-3333-4333-8333-333333333333') = 'pro'
+);
+
+SET ROLE service_role;
+SELECT digicon_grant_payment('cs_month_3', '33333333-3333-4333-8333-333333333333', 'pro_monthly');
+RESET ROLE;
+
+SELECT test.ok(
+  'plan term: a payment never shortens an open-ended admin grant',
+  (SELECT plan_expires_at IS NULL FROM profiles WHERE id = '33333333-3333-4333-8333-333333333333')
+);
+
+/* ------------------------------------------------------------------ */
+/*  10. Card saves with the exact columns the app writes               */
+/* ------------------------------------------------------------------ */
+
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+SET ROLE authenticated;
+
+-- PUT /cards/:id sends every column from cardRowFromInput(); edit it many times.
+UPDATE business_cards
+   SET label = 'Primary', template = 'sales', orientation = 'landscape', accent_color = '#ff8800',
+       full_name = 'Other Two', job_title = 'Partner', company = 'Other Co', bio = 'Hello',
+       phone = '+63917', email = 'other@example.com', website = 'https://other.co',
+       address = 'Cebu', photo_url = '', logo_url = '', services = ARRAY['Advisory'],
+       socials = '[{"label":"LinkedIn","url":"https://linkedin.com/in/other"}]'::jsonb,
+       booking_url = 'https://cal.com/other', is_active = true
+ WHERE user_id = '22222222-2222-4222-8222-222222222222';
+UPDATE business_cards SET job_title = 'Managing Partner' WHERE user_id = '22222222-2222-4222-8222-222222222222';
+UPDATE business_cards SET job_title = 'Chair' WHERE user_id = '22222222-2222-4222-8222-222222222222';
+UPDATE business_cards SET job_title = 'Founder' WHERE user_id = '22222222-2222-4222-8222-222222222222';
+
+SELECT test.ok(
+  'card save: the full builder payload saves, and repeated edits are not capped',
+  (SELECT job_title = 'Founder' AND template = 'sales' AND jsonb_array_length(socials) = 1
+     FROM business_cards WHERE user_id = '22222222-2222-4222-8222-222222222222')
+);
+
+SELECT test.must_fail(
+  'card links: a javascript: social link is rejected',
+  $sql$UPDATE business_cards SET socials = '[{"label":"x","url":"javascript:alert(1)"}]'::jsonb
+        WHERE user_id = '22222222-2222-4222-8222-222222222222'$sql$,
+  '23514'
+);
+
+SELECT test.must_fail(
+  'card links: a javascript: website is rejected',
+  $sql$UPDATE business_cards SET website = 'javascript:alert(1)'
+        WHERE user_id = '22222222-2222-4222-8222-222222222222'$sql$,
+  '23514'
+);
+
+-- PATCH /auth/profile with every Settings field.
+UPDATE profiles
+   SET full_name = 'Other Two', title = 'Partner', company_name = 'Other Co', phone = '+63917',
+       avatar_url = '', networking_goal = 'Win more clients', website = 'https://other.co',
+       socials = '[]'::jsonb
+ WHERE id = '22222222-2222-4222-8222-222222222222';
+
+RESET ROLE;
+
+SELECT test.ok(
+  'profile save: every Settings field saves',
+  (SELECT networking_goal = 'Win more clients' AND website = 'https://other.co'
+     FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
+);

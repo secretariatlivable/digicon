@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { safeHref } from "@/lib/dataMappers";
 import { Briefcase, CalendarCheck, Globe, Mail, MapPin, Phone } from "lucide-react";
 import { Avatar } from "@/components/kit";
 import type { CardInput, Social } from "@/types";
@@ -103,7 +104,7 @@ export function CardSocials({ socials }: { socials: Social[] }) {
       {socials.map((social) => (
         <a
           key={`${social.label}-${social.url}`}
-          href={social.url}
+          href={safeHref(social.url)}
           target="_blank"
           rel="noreferrer noopener"
           className="dense inline-flex items-center gap-1 rounded-md bg-white/5 px-2 py-1 text-xs text-[#cddcf7] transition-colors duration-200 hover:bg-white/10"

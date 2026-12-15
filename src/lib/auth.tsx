@@ -51,6 +51,8 @@ export type AuthUser = {
   onboarded: boolean;
   website: string;
   socials: { label: string; url: string }[];
+  /** End of the paid term (ISO), or null when free or open-ended. */
+  plan_expires_at: string | null;
 };
 
 export type AuthContextType = {

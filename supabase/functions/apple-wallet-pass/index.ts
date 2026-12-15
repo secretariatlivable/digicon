@@ -446,15 +446,15 @@ Deno.serve(async (request) => {
      * browser check in src/lib/entitlements.ts can be bypassed by calling this
      * endpoint directly.
      */
-    const { data: subscription } = await admin
-      .from('subscriptions')
-      .select('plan,status')
-      .eq('user_id', user.id)
-      .eq('status', 'active')
-      .limit(1)
-      .maybeSingle();
+    // Same rule as the rest of the app: profiles.plan is pro or business
+    // (set by Stripe or an admin). The old PayPal `subscriptions` table is retired.
+    const { data: walletAllowed, error: capabilityError } = await admin.rpc(
+      'digicon_has_capability',
+      { p_user_id: user.id, p_capability: 'wallet.export', p_resource_id: card.id },
+    );
+    if (capabilityError) throw capabilityError;
 
-    if (!subscription) {
+    if (walletAllowed !== true) {
       return json(
         {
           error:
