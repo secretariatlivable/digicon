@@ -67,12 +67,12 @@ describe("cards", () => {
 });
 
 describe("users", () => {
-  it("maps the admin role and unknown plans", () => {
+  it("maps the admin role (admins are always Pro)", () => {
     const user = userFromProfile({
       id: "u", email: "a@b.c", full_name: "A", role: "admin", plan: "growth", title: null,
       company_name: "Co", phone: null, avatar_url: null, networking_goal: null, onboarded: null,
     });
-    expect(user).toMatchObject({ role: "super_admin", plan: "free", company: "Co", onboarded: false });
+    expect(user).toMatchObject({ role: "super_admin", plan: "pro", company: "Co", onboarded: false });
   });
 
   it("only writes the profile fields that were sent, and never plan or role", () => {
@@ -181,5 +181,17 @@ describe("safeHref", () => {
     expect(safeHref("javascript:alert(1)")).toBeUndefined();
     expect(safeHref(" data:text/html,hi")).toBeUndefined();
     expect(safeHref("")).toBeUndefined();
+  });
+});
+
+describe("super admin plan", () => {
+  it("an admin is always Pro in the app, with no end date shown", () => {
+    const admin = userFromProfile({
+      id: "a", email: "alvin.silva@asilvainnovations.com", full_name: "Alvin Silva", role: "admin", plan: "free",
+      title: "", company_name: "", phone: "", avatar_url: "", networking_goal: "", onboarded: true,
+      plan_expires_at: "2020-01-01T00:00:00Z",
+    });
+    expect(admin).toMatchObject({ role: "super_admin", plan: "pro", plan_expires_at: null });
+    expect(effectivePlan("free", null, Date.now(), false)).toBe("free");
   });
 });

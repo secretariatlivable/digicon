@@ -135,15 +135,22 @@ export type ProfileRow = {
 export const PROFILE_COLUMNS =
   "id, email, full_name, role, plan, title, company_name, phone, avatar_url, networking_goal, onboarded, website, socials";
 
-/** The plan in force now (mirrors active_plan_for() in SQL). */
-export function effectivePlan(plan: string | null | undefined, expiresAt: string | null | undefined, now = Date.now()): User["plan"] {
+/** The plan in force now (mirrors active_plan_for() in SQL): admins always count as Pro. */
+export function effectivePlan(
+  plan: string | null | undefined,
+  expiresAt: string | null | undefined,
+  now = Date.now(),
+  isAdmin = false,
+): User["plan"] {
+  if (isAdmin) return plan === "business" ? "business" : "pro";
   if (plan !== "pro" && plan !== "business") return "free";
   if (expiresAt && Date.parse(expiresAt) <= now) return "free";
   return plan;
 }
 
 export function userFromProfile(row: ProfileRow): User {
-  const plan = effectivePlan(row.plan, row.plan_expires_at);
+  const isAdmin = row.role === "admin";
+  const plan = effectivePlan(row.plan, row.plan_expires_at, Date.now(), isAdmin);
   return {
     id: row.id,
     email: row.email ?? "",
@@ -158,7 +165,7 @@ export function userFromProfile(row: ProfileRow): User {
     onboarded: Boolean(row.onboarded),
     website: row.website ?? "",
     socials: (row.socials ?? []).map((s) => ({ label: s.label ?? "", url: s.url ?? "" })),
-    plan_expires_at: plan === "free" ? null : (row.plan_expires_at ?? null),
+    plan_expires_at: plan === "free" || isAdmin ? null : (row.plan_expires_at ?? null),
   };
 }
 

@@ -286,8 +286,9 @@ SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111
 SET ROLE authenticated;
 
 SELECT test.ok(
-  'admin: stats count every user',
-  (SELECT (s ->> 'users')::int = 2 AND (s ->> 'paid_users')::int = 1 FROM digicon_admin_stats() s)
+  'admin: stats count every user, admins apart from paying users',
+  (SELECT (s ->> 'users')::int = 2 AND (s ->> 'admins')::int = 1 AND (s ->> 'paid_users')::int = 0
+     FROM digicon_admin_stats() s)
 );
 
 SELECT test.ok(
@@ -579,3 +580,92 @@ SELECT test.ok(
   (SELECT networking_goal = 'Win more clients' AND website = 'https://other.co'
      FROM profiles WHERE id = '22222222-2222-4222-8222-222222222222')
 );
+
+/* ------------------------------------------------------------------ */
+/*  11. Super admins always have Pro                                   */
+/* ------------------------------------------------------------------ */
+
+UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '55555555-5555-4555-8555-555555555555';
+
+SELECT test.ok(
+  'super admin: counts as Pro even on a stored free plan',
+  active_plan_for('55555555-5555-4555-8555-555555555555') = 'pro'
+  AND digicon_is_paid('55555555-5555-4555-8555-555555555555')
+);
+
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'super admin: analytics opens',
+  (SELECT jsonb_array_length(a -> 'trend') = 6 FROM digicon_analytics() a)
+);
+
+INSERT INTO business_cards (full_name, label) VALUES ('Alvin Silva', 'One'), ('Alvin Silva', 'Two'), ('Alvin Silva', 'Three');
+
+SELECT test.ok(
+  'super admin: no free card limit',
+  (SELECT count(*) = 3 FROM business_cards WHERE user_id = '55555555-5555-4555-8555-555555555555')
+);
+
+SELECT test.ok(
+  'super admin: dashboard and entitlements say Pro',
+  (SELECT d ->> 'plan' = 'pro' FROM digicon_dashboard() d)
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(digicon_entitlements()) e WHERE NOT (e ->> 'allowed')::boolean)
+);
+
+RESET ROLE;
+
+SELECT test.ok(
+  'super admin: wallet export capability is granted',
+  digicon_has_capability('55555555-5555-4555-8555-555555555555', 'wallet.export')
+);
+
+UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '33333333-3333-4333-8333-333333333333';
+
+SELECT test.ok(
+  'regular user: a non-admin on free stays free',
+  active_plan_for('33333333-3333-4333-8333-333333333333') = 'free'
+  AND NOT digicon_has_capability('33333333-3333-4333-8333-333333333333', 'wallet.export')
+);
+
+/* ------------------------------------------------------------------ */
+/*  12. Admin insight                                                  */
+/* ------------------------------------------------------------------ */
+
+RESET ROLE;
+
+SELECT test.ok(
+  'super admin: promotion stores Pro with no end date',
+  (SELECT plan = 'pro' AND plan_expires_at IS NULL FROM profiles WHERE id = '44444444-4444-4444-8444-444444444444')
+  AND active_plan_for('44444444-4444-4444-8444-444444444444') = 'pro'
+  AND digicon_is_paid('44444444-4444-4444-8444-444444444444')
+);
+
+-- Even if someone moves an admin to free, the admin keeps every paid feature.
+UPDATE profiles SET plan = 'free' WHERE id = '55555555-5555-4555-8555-555555555555';
+
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'super admin: analytics works regardless of the stored plan',
+  (SELECT jsonb_array_length(a -> 'trend') = 6 FROM digicon_analytics() a)
+);
+
+SELECT test.ok(
+  'admin stats: report Pro, onboarding and revenue',
+  (SELECT (s ->> 'paid_users')::int >= 1 AND (s ->> 'revenue_total')::numeric > 0
+          AND s ? 'onboarded_users' AND s ? 'paid_onboarded' AND s ? 'captured_via_card'
+     FROM digicon_admin_stats() s)
+);
+
+SELECT test.ok(
+  'admin users: per-account plan term, onboarding and usage counts',
+  (SELECT u ->> 'plan' = 'pro' AND u ? 'plan_expires_at' AND (u ->> 'onboarded')::boolean
+          AND (u ->> 'cards')::int = 1 AND (u ->> 'paid_total')::numeric > 0
+     FROM jsonb_array_elements(digicon_admin_users()) u
+    WHERE u ->> 'id' = '22222222-2222-4222-8222-222222222222')
+);
+
+RESET ROLE;
