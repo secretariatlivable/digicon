@@ -15,7 +15,7 @@
  *
  * Required:
  *   VITE_SUPABASE_URL
- *   VITE_SUPABASE_ANON_KEY
+ *   VITE_SUPABASE_PUBLISHABLE_KEY (or the legacy VITE_SUPABASE_ANON_KEY)
  */
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -25,13 +25,17 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 /* ------------------------------------------------------------------ */
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+// Supabase now issues publishable keys (sb_publishable_…) alongside the legacy
+// anon key. Either works in the browser; the publishable key wins when both are set.
 const SUPABASE_ANON_KEY = (
-  import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  ''
 ).trim();
 
 export const missingSupabaseConfig: string[] = [
   SUPABASE_URL ? null : 'VITE_SUPABASE_URL',
-  SUPABASE_ANON_KEY ? null : 'VITE_SUPABASE_ANON_KEY',
+  SUPABASE_ANON_KEY ? null : 'VITE_SUPABASE_PUBLISHABLE_KEY or VITE_SUPABASE_ANON_KEY',
 ].filter((value): value is string => value !== null);
 
 export const isSupabaseConfigured =
