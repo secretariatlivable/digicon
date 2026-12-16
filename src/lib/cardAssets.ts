@@ -1,7 +1,7 @@
-// QR codes and vCards for a card, generated in the browser. These replaced the
+// vCards and public URLs for a card, generated in the browser (QR codes are in
+// cardQr.ts, so the public card page does not ship the QR encoder). These replaced the
 // FastAPI /public/cards/:slug/qr.png and /vcard endpoints: both are pure
 // functions of public card data, so they need no server and work offline.
-import qrcode from "qrcode-generator";
 import { appUrl } from "@/lib/api";
 import type { DigitalCard } from "@/types";
 
@@ -13,14 +13,6 @@ export function publicCardUrl(slug: string): string {
   const canonical = (import.meta.env.VITE_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "");
   const path = `/c/${encodeURIComponent(slug)}`;
   return canonical ? `${canonical}${path}` : appUrl(path);
-}
-
-/** A scannable QR code for the card's public URL, as a GIF data URL. */
-export function qrCodeDataUrl(slug: string, cellSize = 8): string {
-  const qr = qrcode(0, "M");
-  qr.addData(publicCardUrl(slug));
-  qr.make();
-  return qr.createDataURL(cellSize, cellSize * 4);
 }
 
 /** vCard 3.0 text escaping: backslash, comma, semicolon and newlines. */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { usePrefersReducedMotion } from '@/lib/motion';
 import { useA11y } from '@/lib/a11y';
+import { publicAsset } from "@/lib/publicAsset";
 
 type AmbientVideoProps = {
   /** Base name in /public/media — expects `<name>.webm`, `.mp4` and `-poster.jpg`. */
@@ -57,7 +58,7 @@ export function AmbientVideo({ name = 'hero-loop', controls = true, className = 
     }
   };
 
-  const poster = `/media/${name}-poster.jpg`;
+  const poster = publicAsset(`/media/${name}-poster.jpg`);
 
   return (
     /* The wrapper stays exposed so the pause control below is reachable;
@@ -76,8 +77,8 @@ export function AmbientVideo({ name = 'hero-loop', controls = true, className = 
           aria-hidden="true"
           tabIndex={-1}
         >
-          <source src={`/media/${name}.webm`} type="video/webm" />
-          <source src={`/media/${name}.mp4`} type="video/mp4" />
+          <source src={publicAsset(`/media/${name}.webm`)} type="video/webm" />
+          <source src={publicAsset(`/media/${name}.mp4`)} type="video/mp4" />
         </video>
       ) : (
         <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover" />

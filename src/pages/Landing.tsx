@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, LazyMotion } from "motion/react";
+import * as m from "motion/react-m";
 import {
   ArrowRight,
   BarChart3,
@@ -28,6 +29,7 @@ import {
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { publicAsset } from "@/lib/publicAsset";
 
 const GOLD_BUTTON =
   "min-h-[48px] border border-[#f8e49b]/80 bg-gradient-to-b from-[#fff1a4] via-[#d4af37] to-[#9c6b10] text-[#061a3a] shadow-[0_10px_28px_rgba(212,175,55,0.28)] hover:from-[#fff9c9] hover:via-[#e7c75b] hover:to-[#b57a12] hover:text-[#04142e]";
@@ -300,7 +302,7 @@ function LiveActivityFeed() {
   }));
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay: 0.25 }}
@@ -326,7 +328,7 @@ function LiveActivityFeed() {
             const Icon = meta.icon;
 
             return (
-              <motion.div
+              <m.div
                 key={item.name}
                 layout
                 initial={{ opacity: 0, y: -18, scale: 0.98 }}
@@ -364,12 +366,12 @@ function LiveActivityFeed() {
                     </span>
                   </div>
                 </GlassCard>
-              </motion.div>
+              </m.div>
             );
           })}
         </AnimatePresence>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -437,11 +439,19 @@ function StorySection({
   );
 }
 
+/**
+ * The animation engine loads after first paint: `m.*` components render
+ * immediately and start animating once these features arrive. Keeps ~100 kB of
+ * motion code out of the entry chunk that every route (including /c/:slug) loads.
+ */
+const loadMotionFeatures = () => import("@/lib/motionFeatures").then((mod) => mod.default);
+
 export default function Landing() {
   const { user } = useAuth();
   const startHref = user ? "/dashboard" : "/signup";
 
   return (
+    <LazyMotion features={loadMotionFeatures} strict>
     <PublicLayout>
       <section
         className="relative -mt-px overflow-hidden border-b border-[#d4af37]/30"
@@ -472,16 +482,16 @@ export default function Landing() {
       <Section size="lg" aria-labelledby="hero-title">
         <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="min-w-0">
-            <motion.p
+            <m.p
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4 }}
               className="label-caps text-[#f5dd8d]"
             >
               DigiCon · Digitally Connected
-            </motion.p>
+            </m.p>
 
-            <motion.h1
+            <m.h1
               id="hero-title"
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -493,9 +503,9 @@ export default function Landing() {
               <span className="block text-[#f5dd8d]">
                 It&apos;s your relationship workspace.
               </span>
-            </motion.h1>
+            </m.h1>
 
-            <motion.p
+            <m.p
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.12 }}
@@ -505,7 +515,7 @@ export default function Landing() {
               Create your identity, share it instantly, capture the people you
               meet, and turn everyday networking into relationships you can
               actually manage.
-            </motion.p>
+            </m.p>
 
             <p className="font-heading mt-4 text-sm font-semibold tracking-wide text-[#f5dd8d]">
               Create. Share. Connect. Remember. Follow Up. Grow.
@@ -553,7 +563,7 @@ export default function Landing() {
           </div>
 
           <div className="relative min-w-0">
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.5, delay: 0.1 }}
@@ -568,10 +578,10 @@ export default function Landing() {
                   const img = event.currentTarget;
                   if (img.dataset.fallback) return;
                   img.dataset.fallback = "true";
-                  img.src = "/digicon_dcard.png";
+                  img.src = publicAsset("/digicon_dcard.png");
                 }}
               />
-            </motion.div>
+            </m.div>
 
             <LiveActivityFeed />
           </div>
@@ -851,7 +861,7 @@ export default function Landing() {
             The card is the entry point. The relationship is the product.
           </Pullquote>
 
-          <motion.figure
+          <m.figure
             initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.25 }}
@@ -860,12 +870,12 @@ export default function Landing() {
             data-testid="landing-relationship-banner"
           >
             <img
-              src="/digicon-female-professional.png"
+              src={publicAsset("/digicon-female-professional.webp")}
               alt="Professional woman using DigiCon to turn introductions into lasting relationships"
               loading="lazy"
               className="h-56 w-full object-cover object-top sm:h-72 lg:h-80"
             />
-          </motion.figure>
+          </m.figure>
         </GlassCard>
       </Section>
 
@@ -939,5 +949,6 @@ export default function Landing() {
         </GlassCard>
       </Section>
     </PublicLayout>
+    </LazyMotion>
   );
 }

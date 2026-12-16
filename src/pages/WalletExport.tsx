@@ -12,7 +12,8 @@ import { ErrorState, LoadingState, SectionHeading, UpgradeGate } from "@/compone
 import { Button, buttonVariants } from "@/components/ui/button";
 // Import the existing authenticated backend API helper.
 import { apiGet } from "@/lib/api";
-import { qrCodeDataUrl, vcardFileName, vcardHref } from "@/lib/cardAssets";
+import { vcardFileName, vcardHref } from "@/lib/cardAssets";
+import { qrCodeDataUrl } from "@/lib/cardQr";
 // Import the real Supabase wallet Edge Function integrations.
 import { addToAppleWallet, addToGoogleWallet } from "@/lib/wallet";
 // Import the DigiCon authentication state.

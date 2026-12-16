@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { publicAsset } from "@/lib/publicAsset";
 
 /** Official DigiCon circular mark — the authoritative brand asset, never redrawn. */
 export function DigiConMark({
@@ -11,7 +12,7 @@ export function DigiConMark({
 }) {
   return (
     <img
-      src="/icon-192.png"
+      src={publicAsset("/icon-192.png")}
       alt=""
       aria-hidden
       width={40}
