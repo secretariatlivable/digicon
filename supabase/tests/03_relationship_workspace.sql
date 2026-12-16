@@ -669,3 +669,52 @@ SELECT test.ok(
 );
 
 RESET ROLE;
+
+/* ------------------------------------------------------------------ */
+/*  13. OAuth clients ("Sign in with DigiCon") are identity-only       */
+/* ------------------------------------------------------------------ */
+
+RESET ROLE;
+-- Alvin (admin, Pro) and user 2 each have data at this point.
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+SELECT set_config('request.jwt.claims', '{"sub":"55555555-5555-4555-8555-555555555555","role":"authenticated","client_id":"partner-app"}', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'oauth client: CANNOT read the person''s cards, profile or connections',
+  (SELECT count(*) = 0 FROM business_cards)
+  AND (SELECT count(*) = 0 FROM profiles)
+  AND (SELECT count(*) = 0 FROM relationships_with_next_action)
+);
+
+SELECT test.must_fail(
+  'oauth client: CANNOT write to the workspace',
+  $sql$INSERT INTO relationships (name) VALUES ('Planted by an app')$sql$,
+  '42501'
+);
+
+SELECT test.must_fail(
+  'oauth client: an admin''s token CANNOT use admin functions',
+  $sql$SELECT digicon_admin_users()$sql$,
+  '42501'
+);
+
+SELECT test.must_fail(
+  'oauth client: CANNOT use paid features',
+  $sql$SELECT digicon_analytics()$sql$,
+  '42501'
+);
+
+RESET ROLE;
+SELECT set_config('request.jwt.claims', '{"sub":"55555555-5555-4555-8555-555555555555","role":"authenticated"}', false);
+SET ROLE authenticated;
+
+SELECT test.ok(
+  'first party: the person''s own session still sees everything it owns',
+  (SELECT count(*) >= 1 FROM business_cards)
+  AND (SELECT count(*) = 1 FROM profiles)
+  AND (SELECT jsonb_array_length(digicon_admin_users()) >= 1)
+);
+
+RESET ROLE;
+SELECT set_config('request.jwt.claims', '', false);

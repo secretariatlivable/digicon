@@ -67,6 +67,30 @@ export function returnBase(originUrl: string, allowed: string[]): string | null 
 }
 
 /* ------------------------------------------------------------------ */
+/*  Tokens from OAuth clients ("Sign in with DigiCon")                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The OAuth client a Supabase access token was issued to, or null for the
+ * person's own DigiCon session. Call only AFTER Supabase Auth has validated
+ * the token (auth.getUser): this reads the payload, it does not verify it.
+ * Such tokens are identity-only in DigiCon (see the
+ * 20261216000000_oauth_clients_identity_only migration).
+ */
+export function oauthClientId(bearerToken: string): string | null {
+  const payload = bearerToken.replace(/^Bearer\s+/i, "").split(".")[1];
+  if (!payload) return null;
+  try {
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const claims = JSON.parse(atob(padded)) as { client_id?: unknown };
+    return typeof claims.client_id === "string" && claims.client_id ? claims.client_id : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /*  Stripe REST helpers                                                */
 /* ------------------------------------------------------------------ */
 

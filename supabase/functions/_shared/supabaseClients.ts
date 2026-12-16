@@ -8,8 +8,8 @@
  *                         https://digicon.asilvainnovations.com,http://localhost:3000
  */
 
-import { createClient, type SupabaseClient, type User } from "npm:@supabase/supabase-js@2.57.4";
-import { corsHeaders, jsonResponse, parseOrigins } from "./stripe.ts";
+import { createClient, type SupabaseClient, type User } from "npm:@supabase/supabase-js@2.120.0";
+import { corsHeaders, jsonResponse, oauthClientId, parseOrigins } from "./stripe.ts";
 
 export const ALLOWED_ORIGINS = parseOrigins(
   Deno.env.get("APP_ALLOWED_ORIGINS") ?? Deno.env.get("WALLET_ALLOWED_ORIGINS") ?? "",
@@ -44,6 +44,8 @@ export async function requireUser(req: Request): Promise<User> {
   });
   const { data, error } = await client.auth.getUser();
   if (error || !data.user) throw new HttpError(401, "Not authenticated");
+  // Apps signed in through "Sign in with DigiCon" get identity only, never payments.
+  if (oauthClientId(authorization)) throw new HttpError(403, "Not available to connected apps");
   return data.user;
 }
 
