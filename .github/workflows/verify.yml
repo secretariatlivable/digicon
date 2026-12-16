@@ -5,20 +5,29 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same branch or PR makes the older run pointless.
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     name: Typecheck, lint, test, build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx tsc -b --noEmit
       - run: npm run lint
       - run: npm test
+      # Every aliased import resolves and every asset the code references exists
+      # in public/ (guards against deleting or renaming an image that is in use).
+      - run: npm run preflight
       - run: npx vite build
         env:
           # Build-time placeholders only. These are never used at runtime and
@@ -26,9 +35,29 @@ jobs:
           VITE_SUPABASE_URL: https://placeholder.supabase.co
           VITE_SUPABASE_ANON_KEY: placeholder-anon-key
 
+  edge-functions:
+    name: Edge Functions type-check (Deno)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Cache Deno dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/deno
+          key: deno-${{ runner.os }}-${{ hashFiles('supabase/functions/**/*.ts') }}
+      # Run from supabase/functions so its deno.json (nodeModulesDir: none)
+      # applies and the frontend's node_modules is never consulted.
+      - run: deno check */index.ts
+        working-directory: supabase/functions
+
   migrations:
     name: Migration and RLS assertions
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     # Catches policy and trigger regressions before they reach a Supabase
     # project. See supabase/tests/README.md for scope and limitations.
@@ -47,8 +76,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - name: Install psql
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      # GitHub's Ubuntu runners ship psql; install it only if an image ever lacks it.
+      - name: Ensure psql
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
       - name: Run migration tests
         run: bash ./supabase/tests/run.sh
         env:
