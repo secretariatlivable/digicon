@@ -76,7 +76,17 @@ AS $$
   SELECT coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'anon');
 $$;
 
-GRANT EXECUTE ON FUNCTION auth.uid(), auth.role() TO anon, authenticated, service_role;
+-- Mirrors Supabase: the decoded JWT claims, here from a GUC a test can set
+-- (e.g. to add the client_id claim that OAuth 2.1 server tokens carry).
+CREATE OR REPLACE FUNCTION auth.jwt()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
+$$;
+
+GRANT EXECUTE ON FUNCTION auth.uid(), auth.role(), auth.jwt() TO anon, authenticated, service_role;
 GRANT SELECT ON auth.users TO service_role;
 
 /* ------------------------------------------------------------------ */

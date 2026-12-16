@@ -6,6 +6,7 @@ import { PublicLayout } from "@/components/layout/Layouts";
 import { SectionHeading } from "@/components/kit";
 // Import the shared button style helper.
 import { buttonVariants } from "@/components/ui/button";
+import { publicAsset } from "@/lib/publicAsset";
 
 // Define a structured policy section.
 type PolicyBlock = {
@@ -29,8 +30,8 @@ const TRACKER = {
   title: "DigiCon Five-Minute Networking Tracker",
   description:
     "A one-page A4 infographic to use at the end of every event day. Work through the five-minute routine, then log up to three contacts: where you met, what they need, the single next action and a follow-up deadline.",
-  href: "/resources/DigiCon-Five-Minute-Networking-Tracker.pdf",
-  preview: "/resources/tracker-preview.png",
+  href: publicAsset("/resources/DigiCon-Five-Minute-Networking-Tracker.pdf"),
+  preview: publicAsset("/resources/tracker-preview.png"),
   highlights: [
     "Five-minute follow-up routine",
     "Three contact-recording sections",

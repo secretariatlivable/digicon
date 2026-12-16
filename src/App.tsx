@@ -36,6 +36,9 @@ const Admin = lazy(() => import("@/pages/Admin"));
 const Pricing = lazy(() => import("@/pages/Pricing"));
 const InfoPage = lazy(() => import("@/pages/InfoPage"));
 const SupportPage = lazy(() => import("@/pages/SupportPage"));
+// "Sign in with DigiCon" consent screen for Supabase's OAuth 2.1 server. Public:
+// the page sends signed-out visitors to /login and back.
+const OAuthConsent = lazy(() => import("@/pages/OAuthConsent"));
 const Blog = lazy(() => import("@/pages/Blog").then((m) => ({ default: m.Blog })));
 const BlogArticle = lazy(() => import("@/pages/Blog").then((m) => ({ default: m.BlogArticle })));
 const Tools = lazy(() => import("@/pages/Tools"));
@@ -86,6 +89,7 @@ export default function App() {
         <Route path="/resources/five-minute-networking-tracker" element={<NetworkingTracker />} />
         <Route path="/tools" element={<Protected adminOnly><Tools /></Protected>} />
         <Route path="/c/:slug" element={<PublicCard />} />
+        <Route path="/oauth/consent" element={<OAuthConsent />} />
 
         {/* Render shared public informational pages. */}
         {INFO_PATHS.map((path) => (

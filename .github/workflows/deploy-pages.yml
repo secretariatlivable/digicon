@@ -3,6 +3,12 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
+    # Docs and database-only changes do not change the built site.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'supabase/**'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
@@ -26,7 +32,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci --no-audit --no-fund
@@ -34,6 +40,7 @@ jobs:
       - run: npx vite build
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_PUBLIC_APP_URL: ${{ vars.VITE_PUBLIC_APP_URL }}
 

@@ -11,7 +11,7 @@
  *   Why → Philosophy → How it works → Final CTA
  *
  * Messaging hierarchy this copy expresses:
- *   CATEGORY   Digital Professional Reslationships Platform
+ *   CATEGORY   Digital Professional Relationships Platform
  *   PRODUCT    Professional digital identity + connection capture + lightweight
  *              relationship management
  *   EMOTIONAL  Don't lose the people you meet.
@@ -23,7 +23,7 @@ import type { BannerName } from '@/components/ui/SectionBanner';
 
 export const BRAND = {
   name: 'DigiCon',
-  tagline: 'It's more than just a digital business card. No better way to build professional relationships.',
+  tagline: "It's more than just a digital business card. No better way to build professional relationships.",
   category: 'Digital relationship platform',
   promise: 'Turn introductions into lasting professional relationships.',
   philosophyLine:

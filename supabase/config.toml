@@ -42,6 +42,15 @@ enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
 enable_signup = true
 
+# "Sign in with DigiCon": Supabase's OAuth 2.1 server, with the consent screen
+# at /oauth/consent (src/pages/OAuthConsent.tsx). Dynamic client registration
+# stays off: clients are registered by hand in the dashboard. OAuth-client
+# tokens are identity-only (migration 20261216000000_oauth_clients_identity_only).
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/oauth/consent"
+allow_dynamic_registration = false
+
 [auth.email]
 enable_signup = true
 enable_confirmations = true

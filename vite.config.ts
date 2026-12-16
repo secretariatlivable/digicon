@@ -36,6 +36,23 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => ({
     tailwindcss(),
     ...(await loadVisualEdits(command)),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Long-lived vendor code in its own chunks: a deploy that only changes
+        // app code leaves these hashes (and visitors' cached copies) untouched,
+        // and the entry chunk stays small. Only libraries every route already
+        // loads are grouped, so nothing extra is downloaded up front.
+        codeSplitting: {
+          groups: [
+            { name: "vendor-react", test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run)[\\/]/ },
+            { name: "vendor-supabase", test: /node_modules[\\/]@supabase[\\/]/ },
+            { name: "vendor-query", test: /node_modules[\\/]@tanstack[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

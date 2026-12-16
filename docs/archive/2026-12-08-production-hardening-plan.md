@@ -1,3 +1,24 @@
+> **ARCHIVED, 16 December 2026: complete or superseded. Kept for history.**
+>
+> This plan was written for the FastAPI + MongoDB architecture. Its 24 commits merged
+> in PR #16 (8 Dec 2026). PR #21 (15 Dec 2026) then replaced FastAPI, MongoDB and PayPal
+> with Supabase (Postgres + RLS + SQL functions + Edge Functions) and Stripe, so the
+> backend tasks were superseded by Supabase equivalents rather than deleted work.
+> The patch file of these commits (`digicon-production-hardening.patch`) was removed
+> from the repository root: every commit in it is on `main`.
+>
+> | Task | Status on `main` | Evidence |
+> |---|---|---|
+> | 1. Install, lockfile, CI, hygiene | Done | `npm ci` in both workflows; lockfile installs clean with npm 11; router `basename` in `src/main.tsx`; stale logs gone; `.worktrees/` ignored |
+> | 2. Backend security config | Superseded (Supabase) | No server secret to forget: Edge Functions answer 503 without `STRIPE_*` secrets; CORS via `APP_ALLOWED_ORIGINS`; card limit enforced by the `enforce_card_limits` trigger |
+> | 3. Stripe payments | Superseded (Supabase) | `stripe-checkout` / `stripe-payment-status` / `stripe-webhook`: origin allowlist, owner-only status, signed webhooks, idempotent grant; tests in `src/lib/stripeShared.test.ts` and `supabase/tests/` |
+> | 4. Account state from the server | Done (Supabase) | `src/lib/account.ts` + tests; source is `profiles` via `apiGet("/auth/me")` |
+> | 5. Onboarding single write path | Done | `digicon_complete_onboarding()`; one-screen onboarding |
+> | 6. Pricing sells the price book | Done | `src/lib/pricing.ts` + tests; prices from `billing_plans` |
+> | 7. Configurable API origin | Superseded | No separate API origin: the SPA talks to Supabase (`VITE_SUPABASE_URL`) |
+> | 8. Route code splitting | Done, target met 16 Dec | 26 lazy routes; entry chunk brought under the 700 kB target in the cleanup PR |
+> | 9. Documentation | Done 16 Dec | README and `docs/DEVELOPER.md` describe the Supabase architecture |
+
 # DigiCon Production Hardening Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

@@ -376,15 +376,18 @@ if (existsSync(bannerRegistry)) {
    * Therefore, when possible, inspect the complete file rather than
    * failing simply because the registry formatting changed.
    */
-  const registryText =
-    start >= 0 ? text.slice(start) : text;
+  // From "export const BANNERS" to the end of that object literal, so other
+  // object keys later in the file (e.g. "sizes:") are never read as banners.
+  const fromStart = start >= 0 ? text.slice(start) : text;
+  const end = fromStart.search(/^\}/m);
+  const registryText = end > 0 ? fromStart.slice(0, end) : fromStart;
 
   /*
-   * Existing DigiCon banner convention:
+   * DigiCon banner convention: BANNERS maps each slug to its alt text,
    *
-   *   slug: 'something'
+   *   hero: 'Light trails converging across a dark field…'
    *
-   * produces:
+   * and the KEY names the files (the value is a description, not a path):
    *
    *   /media/banners/something-2400.jpg
    *   /media/banners/something-1200.jpg
@@ -392,10 +395,11 @@ if (existsSync(bannerRegistry)) {
   for (const match of registryText.matchAll(
     /^\s{2,}([A-Za-z0-9_-]+)\s*:\s*['"]([^'"]+)['"]/gm,
   )) {
+    const key = match[1];
     const value = match[2];
 
     /*
-     * If the registry value already looks like a path or filename,
+     * If the registry value itself looks like a path or filename,
      * don't manufacture another path from it.
      */
     if (
@@ -411,12 +415,12 @@ if (existsSync(bannerRegistry)) {
      */
     addAsset(
       assets,
-      `/media/banners/${value}-2400.jpg`,
+      `/media/banners/${key}-2400.jpg`,
     );
 
     addAsset(
       assets,
-      `/media/banners/${value}-1200.jpg`,
+      `/media/banners/${key}-1200.jpg`,
     );
   }
 }

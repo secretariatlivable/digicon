@@ -12,7 +12,8 @@
 
 import JSZip from 'npm:jszip@3.10.1';
 import forge from 'npm:node-forge@1.3.1';
-import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+import { oauthClientId } from '../_shared/stripe.ts';
 
 /*
  * Previously defaulted to '*'. Combined with `verify_jwt = false` that let any
@@ -134,7 +135,8 @@ function base64ToBytes(value: string): Uint8Array {
 }
 
 async function sha1Hex(value: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-1', value);
+  // Copy into a plain ArrayBuffer view: WebCrypto's types reject SharedArrayBuffer-backed arrays.
+  const digest = await crypto.subtle.digest('SHA-1', new Uint8Array(value));
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');
@@ -408,6 +410,11 @@ Deno.serve(async (request) => {
 
     if (userError || !user) {
       return json({ error: 'Invalid authentication session.' }, 401, origin);
+    }
+
+    // Apps signed in through "Sign in with DigiCon" get identity only.
+    if (oauthClientId(authorization)) {
+      return json({ error: 'Not available to connected apps.' }, 403, origin);
     }
 
     const body = await request.json().catch(() => null);

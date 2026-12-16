@@ -10,6 +10,7 @@ import {
   Tag,
   Users,
 } from "lucide-react";
+import { loginPath } from "@/lib/returnTo";
 import { DigiConLogo } from "@/components/brand/DigiConLogo";
 import { LoadingState } from "@/components/kit";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -233,7 +234,8 @@ export function Protected({ children, adminOnly = false, bare = false }: { child
   }
 
   if (decision === "login") {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    // In the URL, not router state, so it survives the Google sign-in redirect.
+    return <Navigate to={loginPath(location.pathname, location.search)} replace />;
   }
 
   if (decision === "onboarding") {

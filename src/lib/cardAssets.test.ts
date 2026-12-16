@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { publicCardUrl, qrCodeDataUrl, vcardFileName, vcardHref, vcardText } from "@/lib/cardAssets";
+import { publicCardUrl, vcardFileName, vcardHref, vcardText } from "@/lib/cardAssets";
+import { qrCodeDataUrl } from "@/lib/cardQr";
 
 afterEach(() => {
   vi.unstubAllEnvs();

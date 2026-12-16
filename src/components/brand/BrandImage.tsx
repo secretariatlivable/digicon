@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { publicAsset } from "@/lib/publicAsset";
 
 /**
  * Full-bleed responsive brand imagery. Serves a smaller source to phones and lazy-loads
@@ -28,10 +29,10 @@ export default function BrandImage({
   const cropped = Boolean(ratioClassName);
   return (
     <picture>
-      <source media="(max-width: 640px)" srcSet={`/brand/${name}-sm.webp`} type="image/webp" />
-      <source srcSet={`/brand/${name}.webp`} type="image/webp" />
+      <source media="(max-width: 640px)" srcSet={publicAsset(`/brand/${name}-sm.webp`)} type="image/webp" />
+      <source srcSet={publicAsset(`/brand/${name}.webp`)} type="image/webp" />
       <img
-        src={`/brand/${name}.webp`}
+        src={publicAsset(`/brand/${name}.webp`)}
         alt={alt}
         loading={priority ? "eager" : "lazy"}
         decoding="async"

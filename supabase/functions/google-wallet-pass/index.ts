@@ -22,7 +22,8 @@
  *   WALLET_ALLOWED_ORIGINS               comma-separated allowlist
  */
 
-import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+import { oauthClientId } from '../_shared/stripe.ts';
 
 /* ------------------------------------------------------------------ */
 /*  CORS                                                               */
@@ -100,7 +101,7 @@ function pemToPkcs8(pem: string): Uint8Array {
 async function signRs256(payload: string, privateKeyPem: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'pkcs8',
-    pemToPkcs8(privateKeyPem),
+    new Uint8Array(pemToPkcs8(privateKeyPem)),
     { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
     false,
     ['sign'],
@@ -293,6 +294,11 @@ Deno.serve(async (request) => {
 
     if (userError || !user) {
       return json({ error: 'Invalid authentication session.' }, 401, origin);
+    }
+
+    // Apps signed in through "Sign in with DigiCon" get identity only.
+    if (oauthClientId(authorization)) {
+      return json({ error: 'Not available to connected apps.' }, 403, origin);
     }
 
     const body = await request.json().catch(() => null);

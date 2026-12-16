@@ -14,7 +14,7 @@
   # package.json packageManager field.
   NPM_VERSION = "11.19.0"
 
-  # Vite, TypeScript and ESLint are devDependencies and are required during
+  # Vite, TypeScript and oxlint are devDependencies and are required during
   # the production build. Explicitly include them during Netlify install.
   NPM_FLAGS = "--include=dev"
 

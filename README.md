@@ -55,7 +55,7 @@ The strategic category is the **missing middle between the digital business card
 | Capability | Current state |
 |---|---|
 | Digital identity | Branded cards, profile data, photos, QR/share URLs |
-| Sharing | Public card links at `/c/:slug`; QR code and vCard generated in the browser (`src/lib/cardAssets.ts`) |
+| Sharing | Public card links at `/c/:slug`; QR code (`src/lib/cardQr.ts`) and vCard (`src/lib/cardAssets.ts`) generated in the browser |
 | Connection capture | Public-card connect form creates a connection in the card owner's workspace |
 | Relationship Workspace | Connections, status, notes, interactions, follow-ups, pipeline view (`/contacts`, `/followups`, `/crm`) |
 | Networking analytics | `digicon_dashboard()` and `digicon_analytics()` SQL functions (analytics is a paid feature) |
@@ -154,18 +154,18 @@ Client-side entitlement checks exist to guide UX; they are not a security bounda
 digicon/
 ├── .github/workflows/        verify.yml (CI), deploy-pages.yml (GitHub Pages)
 ├── docs/
-│   ├── DEVELOPER.md
-│   └── superpowers/plans/    implementation plans
-├── memory/SPEC.md            living product/stack spec
-├── public/                   static assets, manifest.json, sw.js
-├── scripts/                  preflight.mjs, check-repo-complete.sh
+│   ├── DEVELOPER.md          developer handbook
+│   ├── stripe-setup.md, google-sign-in.md, oauth-provider.md, auth-email.md
+│   └── archive/              historical plans and specs (not current)
+├── public/                   static assets (brand/, media/banners/, media/hero-loop.*), manifest.json, sw.js
+├── scripts/                  preflight.mjs (imports and referenced assets), smoke-routes.py (browser smoke test)
 ├── src/
 │   ├── a11y/                 accessibility bar, tools, cookie consent
 │   ├── components/           admin, blog, brand, card, contacts, dashboard, kit, layout, ui
 │   ├── config/               plans.ts (frontend tier ids), stripePlans.ts (deprecated catalogue, see Open items)
 │   ├── content/              landing.ts, support.ts
 │   ├── hooks/
-│   ├── lib/                  api.ts (data layer), dataMappers.ts, cardAssets.ts, auth.tsx, account.ts, supabase.ts, ...
+│   ├── lib/                  api.ts (data layer), dataMappers.ts, cardAssets.ts, cardQr.ts, returnTo.ts, publicAsset.ts, auth.tsx, account.ts, supabase.ts, ...
 │   ├── pages/
 │   ├── pwa/
 │   ├── types/
@@ -319,7 +319,7 @@ The data layer uses `free | pro | business`. The frontend plan ids (`startup | s
 | `GET /payments/plans` | `billing_plans` |
 | `POST /payments/checkout`, `GET /payments/status/:id` | Edge Functions `stripe-checkout`, `stripe-payment-status` |
 
-QR codes and vCards are generated in the browser from public card data (`src/lib/cardAssets.ts`); the QR encodes `VITE_PUBLIC_APP_URL/c/:slug` (or the current deploy when unset).
+QR codes and vCards are generated in the browser from public card data (`src/lib/cardQr.ts`, `src/lib/cardAssets.ts`); the QR encodes `VITE_PUBLIC_APP_URL/c/:slug` (or the current deploy when unset).
 
 ### Design rule
 
@@ -428,7 +428,8 @@ The frontend variables are listed in `.env.example` (copy it to `.env`).
 | Variable | Required | Purpose |
 |---|---:|---|
 | `VITE_SUPABASE_URL` | Yes | Supabase project URL |
-| `VITE_SUPABASE_ANON_KEY` | Yes | Supabase public/anon key |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | One of these | Supabase publishable key (`sb_publishable_…`), preferred |
+| `VITE_SUPABASE_ANON_KEY` | One of these | Legacy Supabase anon key, used when no publishable key is set |
 | `VITE_PUBLIC_APP_URL` | No | Canonical origin (+ base path) encoded in QR codes and wallet passes, e.g. `https://digicon.asilvainnovations.com` |
 | `VITE_STRIPE_TEST_MODE` | No | `true` shows the Stripe test-card hint on checkout outside `npm run dev` |
 | `VITE_STRIPE_PUBLISHABLE_KEY` | No | Read only by the deprecated `StripeCheckoutButton` (see Open items) |
@@ -466,7 +467,9 @@ Optional local Supabase (Docker + Supabase CLI): `supabase start`, `supabase db 
 npm run typecheck    # tsc -b --noEmit
 npm run lint         # oxlint
 npm test             # vitest run (includes the Stripe helper tests)
+npm run preflight    # aliased imports resolve; every referenced public/ asset exists
 npm run build        # tsc -b && vite build
+npm run check:functions   # deno check of the Edge Functions (Deno 2)
 npm run preview      # serve the build on http://localhost:4173
 ```
 
@@ -487,24 +490,32 @@ Super admins are set by confirmed email in `public.digicon_super_admins` (migrat
 `.github/workflows/verify.yml` runs on pushes to `main` and on pull requests:
 
 ```text
-frontend
+frontend (Node 24 from .nvmrc)
   ├── npm ci
   ├── TypeScript typecheck (tsc -b --noEmit)
   ├── lint (oxlint)
   ├── vitest (npm test)
+  ├── preflight (imports resolve; referenced public/ assets exist)
   └── Vite build
+
+edge-functions
+  └── deno check of every function in supabase/functions
 
 migrations
   └── PostgreSQL migrations (twice, idempotency) + RLS and function assertions
 ```
 
-`scripts/preflight.mjs` detects unresolved aliased imports and missing runtime assets.
+A newer push to the same branch cancels the older run. GitHub Pages is not redeployed for changes that touch only Markdown, `docs/` or `supabase/`.
+
+### Build output
+
+The entry chunk is about 218 kB (66 kB gzipped). Long-lived vendor code is split into `vendor-react`, `vendor-supabase` and `vendor-query` chunks (preloaded), so a deploy that changes only app code leaves visitors' cached vendor chunks valid. Pages load on demand; the landing page's animation engine loads after first paint (`LazyMotion`); the QR encoder loads only on the share and wallet pages.
 
 ## 16. Deployment
 
 DigiCon is one SPA plus one Supabase project.
 
-**SPA.** Definitions exist for Netlify (`netlify.toml`), Vercel (`vercel.json`) and GitHub Pages (`.github/workflows/deploy-pages.yml`, published on pushes to `main`, served under `/digicon/`). Designate one canonical production platform and treat the others as secondary. Pages builds read the repository variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_PUBLIC_APP_URL`.
+**SPA.** Definitions exist for Netlify (`netlify.toml`), Vercel (`vercel.json`) and GitHub Pages (`.github/workflows/deploy-pages.yml`, published on pushes to `main`, served under `/digicon/`). Designate one canonical production platform and treat the others as secondary. All three build on Node 24 (`engines` in package.json, `.nvmrc`). Pages builds read the repository variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` or `VITE_SUPABASE_ANON_KEY`, and `VITE_PUBLIC_APP_URL`. In **Settings → Pages**, the source must be **GitHub Actions**: a branch source publishes the raw repository, not the build. Files in `public/` are referenced through `publicAsset()` so they resolve under `/digicon/` too.
 
 **Supabase.**
 
@@ -517,7 +528,7 @@ supabase functions deploy stripe-webhook --no-verify-jwt
 supabase secrets set APP_ALLOWED_ORIGINS=… STRIPE_API_KEY=… STRIPE_WEBHOOK_SECRET=…
 ```
 
-Before deployment, run `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` and `supabase/tests/run.sh`, then confirm:
+Before deployment, run `npm run typecheck`, `npm run lint`, `npm test`, `npm run preflight`, `npm run build`, `npm run check:functions` and `supabase/tests/run.sh`. Apply migrations **before** the SPA that needs them goes live. Then confirm:
 
 1. hosting variables and Edge Function secrets are configured;
 2. Supabase Auth redirect URLs include the deployed origin and base path (`<base>/login`), and Google is enabled;
@@ -648,7 +659,7 @@ Prefer small, coherent changes that preserve a green verification pipeline.
 |---|---|
 | `README.md` | Product, architecture, setup, quality and open items |
 | `docs/DEVELOPER.md` | Developer handbook and architecture conventions |
-| `memory/SPEC.md` | Living product and stack spec |
+| `docs/archive/` | Historical plans and specs (FastAPI era); recoverable deleted files are under the `archive/pre-cleanup-2026-12-16` tag |
 | `supabase/migrations/20261215000000_supabase_backend_cutover.sql` | Authoritative data rules (RLS, triggers, RPCs) |
 | `docs/stripe-setup.md`, `docs/google-sign-in.md`, `docs/oauth-provider.md` | Payments, Google sign-in and OAuth provider setup |
 | `supabase/tests/README.md` | Database/RLS testing methodology |
@@ -669,7 +680,6 @@ Known gaps on this branch. Each is a fact about the code, not a plan.
 - The scope of the Eco feature is an undecided product item.
 - Stale-tab chunk errors after a deploy show the error screen with Reload; there is no automatic self-heal yet.
 - Two accessibility settings systems: the visible `src/a11y/AccessibilityBar.tsx` (key `digicon-accessibility-preferences`, `data-accessibility-*` attributes) and `src/lib/a11y.tsx` (`useA11y`, key `digicon.a11y.v1`, `a11y-*` classes with no CSS). Its panel `AccessibilityTools` is not rendered, so the bar's Reduce motion never reaches AuthPage's `calm`; `src/a11y/a11y.ts` is an unused third provider.
-- `scripts/check-repo-complete.sh` lists files that do not exist in the repository (`docs/stripe-setup.md` was added in this change; others such as `src/pages/LandingPage.tsx` are still listed).
 
 ## Final principle
 

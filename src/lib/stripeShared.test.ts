@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkoutSessionParams,
   hmacSha256Hex,
+  oauthClientId,
   parseOrigins,
   returnBase,
   stripeForm,
@@ -71,5 +72,20 @@ describe("verifyStripeSignature", () => {
     expect(await verifyStripeSignature(payload, `t=${now},v1=${sig}`, secret, now + 301)).toBe(false);
     expect(await verifyStripeSignature(payload, null, secret, now)).toBe(false);
     expect(await verifyStripeSignature(payload, `t=${now}`, secret, now)).toBe(false);
+  });
+});
+
+describe("oauthClientId", () => {
+  const token = (claims: object) =>
+    `Bearer h.${btoa(JSON.stringify(claims)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.s`;
+
+  it("finds the client on an OAuth-issued token", () => {
+    expect(oauthClientId(token({ sub: "u", client_id: "partner-app" }))).toBe("partner-app");
+  });
+
+  it("is null for the person's own session and for junk", () => {
+    expect(oauthClientId(token({ sub: "u", role: "authenticated" }))).toBeNull();
+    expect(oauthClientId("Bearer not-a-jwt")).toBeNull();
+    expect(oauthClientId("")).toBeNull();
   });
 });

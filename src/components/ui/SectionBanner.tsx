@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react';
+import { publicAsset } from "@/lib/publicAsset";
 
 /**
  * Banner registry.
@@ -35,8 +36,8 @@ export type BannerName = keyof typeof BANNERS;
 
 export function bannerSrc(name: BannerName) {
   return {
-    src: `/media/banners/${name}-2400.jpg`,
-    srcSet: `/media/banners/${name}-1200.jpg 1200w, /media/banners/${name}-2400.jpg 2400w`,
+    src: publicAsset(`/media/banners/${name}-2400.jpg`),
+    srcSet: `${publicAsset(`/media/banners/${name}-1200.jpg`)} 1200w, ${publicAsset(`/media/banners/${name}-2400.jpg`)} 2400w`,
     sizes: '100vw',
     alt: BANNERS[name],
   };
