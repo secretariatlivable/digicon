@@ -71,7 +71,7 @@ type CardForm = {
 
 const PUBLIC_ORIGIN =
   (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim().replace(/\/$/, "") ||
-  "https://digicon.cards";
+  "https://digicon.asilvainnovations.com";
 
 const COLORS = [
   "#007AFF",

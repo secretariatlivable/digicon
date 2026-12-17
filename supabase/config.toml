@@ -34,7 +34,6 @@ additional_redirect_urls = [
   "https://digicon.asilvainnovations.com/**",
   "https://digicon.ph/**",
   "https://www.digicon.ph/**",
-  "https://digicon.cards/**",
   "https://secretariatlivable.github.io/digicon/**",
 ]
 jwt_expiry = 3600

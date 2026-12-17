@@ -179,7 +179,7 @@ def og_image():
     d2.text((80, 416), "Turn introductions into relationships.",
             font=font("Light", 34), fill=(168, 200, 246, 255))
     d2.line([80, 240, 158, 240], fill=(0x5A, 0xC8, 0xFA, 255), width=5)
-    d2.text((80, 500), "digicon.cards", font=font("Medium", 26), fill=(255, 255, 255, 180))
+    d2.text((80, 500), "digicon.asilvainnovations.com", font=font("Medium", 26), fill=(255, 255, 255, 180))
     im.convert("RGB").save(os.path.join(MEDIA, "og-image.jpg"), quality=88, optimize=True)
     print("  ✓ media/og-image.jpg")
 
