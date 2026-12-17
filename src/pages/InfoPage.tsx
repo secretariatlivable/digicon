@@ -181,7 +181,7 @@ const CONTENT: Record<string, PolicyContent> = {
       {
         heading: "Get in touch",
         body: [
-          "Email support@digicon.app and include the minimum information needed to identify your request. Do not send passwords, authentication codes, payment-card numbers or other unnecessary sensitive information.",
+          "Email digicon@asilvainnovations.com and include the minimum information needed to identify your request. Do not send passwords, authentication codes, payment-card numbers or other unnecessary sensitive information.",
         ],
       },
       {
@@ -297,7 +297,7 @@ const CONTENT: Record<string, PolicyContent> = {
       {
         heading: "14. Contact",
         body: [
-          "Questions about these Terms may be sent to support@digicon.app. Please identify the relevant account or service feature without sending unnecessary confidential information.",
+          "Questions about these Terms may be sent to digicon@asilvainnovations.com. Please identify the relevant account or service feature without sending unnecessary confidential information.",
         ],
       },
     ],
@@ -389,7 +389,7 @@ const CONTENT: Record<string, PolicyContent> = {
       {
         heading: "12. How to make a privacy request",
         body: [
-          "Send a privacy request to support@digicon.app with the subject line “Privacy Request”. We may request reasonable information to verify your identity or authority before fulfilling a request. We will not ask you to send passwords or authentication codes.",
+          "Send a privacy request to digicon@asilvainnovations.com with the subject line “Privacy Request”. We may request reasonable information to verify your identity or authority before fulfilling a request. We will not ask you to send passwords or authentication codes.",
           "If your request concerns another person's information stored in your workspace, we may need additional information to determine the appropriate lawful response.",
         ],
       },
@@ -404,7 +404,7 @@ const CONTENT: Record<string, PolicyContent> = {
         heading: "14. Children",
         body: [
           "DigiCon is designed for professional networking and is not directed at children. We do not knowingly design the service to collect children's information for unrelated commercial profiling or advertising purposes.",
-          "If you believe a child has provided personal information contrary to applicable requirements, contact support@digicon.app so the matter can be reviewed.",
+          "If you believe a child has provided personal information contrary to applicable requirements, contact digicon@asilvainnovations.com so the matter can be reviewed.",
         ],
       },
       {
@@ -423,7 +423,7 @@ const CONTENT: Record<string, PolicyContent> = {
       {
         heading: "17. Privacy contact",
         body: [
-          "Privacy questions and requests may be sent to support@digicon.app. If DigiCon designates a formal Data Protection Officer or publishes a dedicated privacy contact in the future, that contact will supersede this general privacy address.",
+          "Privacy questions and requests may be sent to digicon@asilvainnovations.com. If DigiCon designates a formal Data Protection Officer or publishes a dedicated privacy contact in the future, that contact will supersede this general privacy address.",
         ],
       },
     ],
@@ -559,7 +559,7 @@ const CONTENT: Record<string, PolicyContent> = {
       {
         heading: "9. Reporting an accessibility barrier",
         body: [
-          "If an accessibility barrier prevents you from completing a task, email support@digicon.app. Please include the page address, a description of the barrier, the device and browser if known, and the assistive technology if relevant.",
+          "If an accessibility barrier prevents you from completing a task, email digicon@asilvainnovations.com. Please include the page address, a description of the barrier, the device and browser if known, and the assistive technology if relevant.",
           "Do not include passwords, authentication codes, payment-card information or other unnecessary sensitive information in an accessibility report.",
         ],
       },
