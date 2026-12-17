@@ -1,65 +1,39 @@
 /**
  * DigiCon - Apple Wallet (.pkpass) issuance.
  *
+ * POST { card_id } with the owner's Supabase JWT.
+ * → { passBase64, filename }  ·  errors: { error, upgradeRequired? }
+ *   (the shape src/lib/wallet.ts reads)
+ *
  * Required secrets:
- *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+ *   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
  *   APPLE_PASS_TYPE_IDENTIFIER, APPLE_TEAM_IDENTIFIER
  *   APPLE_CERTIFICATE_PEM, APPLE_PRIVATE_KEY_PEM, APPLE_WWDR_CERTIFICATE_PEM
- *   PUBLIC_APP_URL
  * Optional:
- *   WALLET_ALLOWED_ORIGINS  comma-separated allowlist
+ *   APP_ALLOWED_ORIGINS  CORS allowlist (legacy fallback: WALLET_ALLOWED_ORIGINS)
+ *   PUBLIC_APP_URL       public site the pass links to and the icon is fetched
+ *                        from; defaults to the first allowed origin
  */
 
 import JSZip from 'npm:jszip@3.10.1';
 import forge from 'npm:node-forge@1.3.1';
-import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
-import { oauthClientId } from '../_shared/stripe.ts';
-
-/*
- * Previously defaulted to '*'. Combined with `verify_jwt = false` that let any
- * origin on the internet drive this endpoint.
- */
-const ALLOWED_ORIGINS = (Deno.env.get('WALLET_ALLOWED_ORIGINS') ??
-  Deno.env.get('WALLET_ALLOWED_ORIGIN') ??
-  'https://digicon.cards')
-  .split(',')
-  .map((value) => value.trim())
-  .filter(Boolean);
-
-function corsHeaders(origin: string | null): Record<string, string> {
-  const allowed =
-    origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
-
-  return {
-    'Access-Control-Allow-Origin': allowed,
-    'Access-Control-Allow-Headers':
-      'authorization, apikey, content-type, x-client-info',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Max-Age': '86400',
-    Vary: 'Origin',
-    'Cache-Control': 'no-store',
-  };
-}
-
-const json = (body: unknown, status: number, origin: string | null) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' },
-  });
+import {
+  adminClient,
+  appUrl,
+  browserHandler,
+  ConfigError,
+  HttpError,
+  readJson,
+  required,
+  requireUser,
+} from '../_shared/supabaseClients.ts';
+import { isPng, publicCardUrl } from '../_shared/stripe.ts';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/*
- * Throws a CONFIG:-prefixed error so the handler can distinguish an operator
- * misconfiguration from a runtime fault without echoing the secret name to
- * the caller.
- */
-function required(name: string): string {
-  const value = Deno.env.get(name)?.trim();
-  if (!value) throw new Error(`CONFIG:${name}`);
-  return value;
-}
+/** Served from public/ by the SPA. PassKit requires icon.png in every pass. */
+const ICON_ASSET = 'apple-touch-icon.png';
 
 /**
  * Escapes text interpolated into a pass `attributedValue`, which PassKit
@@ -152,18 +126,18 @@ function safeFilename(name: string): string {
   );
 }
 
+/**
+ * A PNG from the public site, or null. The SPA host answers unknown paths with
+ * index.html and status 200, so the bytes are checked for a PNG signature.
+ */
 async function getPublicAsset(path: string): Promise<Uint8Array | null> {
-  const appUrl = Deno.env.get('PUBLIC_APP_URL')?.trim();
-  if (!appUrl) return null;
-
   try {
-    const response = await fetch(
-      `${appUrl.replace(/\/$/, '')}/${path.replace(/^\//, '')}`,
-    );
-
+    const response = await fetch(`${appUrl()}/${path.replace(/^\//, '')}`, {
+      signal: AbortSignal.timeout(5000),
+    });
     if (!response.ok) return null;
-
-    return new Uint8Array(await response.arrayBuffer());
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return isPng(bytes) ? bytes : null;
   } catch {
     return null;
   }
@@ -233,6 +207,14 @@ function makePassJson(card: Record<string, unknown>, publicUrl: string) {
     });
   }
 
+  // Scannable: the QR opens the public card. `barcode` is for iOS 8 and older.
+  const barcode = {
+    format: 'PKBarcodeFormatQR',
+    message: publicUrl,
+    messageEncoding: 'iso-8859-1',
+    altText: fullName,
+  };
+
   return {
     formatVersion: 1,
     passTypeIdentifier: required('APPLE_PASS_TYPE_IDENTIFIER'),
@@ -263,17 +245,11 @@ function makePassJson(card: Record<string, unknown>, publicUrl: string) {
               },
             ]
           : []),
-        ...(card.bio
-          ? [
-              {
-                key: 'bio',
-                label: 'ABOUT',
-                value: String(card.bio),
-              },
-            ]
-          : []),
+        // No bio: a business card is not a résumé.
       ],
     },
+    barcodes: [barcode],
+    barcode,
     userInfo: {
       cardId: String(card.id),
       publicUrl,
@@ -321,46 +297,38 @@ function signManifest(
   return base64ToBytes(forge.util.encode64(forge.asn1.toDer(p7.toAsn1()).getBytes()));
 }
 
-async function buildPkpass(
-  card: Record<string, unknown>,
-): Promise<Uint8Array> {
-  const publicAppUrl = required('PUBLIC_APP_URL').replace(/\/$/, '');
-  const publicUrl = `${publicAppUrl}/c/${encodeURIComponent(String(card.id))}`;
+async function buildPkpass(card: Record<string, unknown>): Promise<Uint8Array> {
+  // Read every secret before any network work, so a misconfigured deployment
+  // fails fast with 503.
+  const certificatePem = normalizePem(required('APPLE_CERTIFICATE_PEM'));
+  const privateKeyPem = normalizePem(required('APPLE_PRIVATE_KEY_PEM'));
+  const wwdrPem = normalizePem(required('APPLE_WWDR_CERTIFICATE_PEM'));
 
+  const publicUrl = publicCardUrl(appUrl(), card as { id: unknown; slug?: unknown });
   const passJson = JSON.stringify(makePassJson(card, publicUrl));
   const passBytes = toBytes(passJson);
+
+  // icon.png is mandatory: iOS refuses a pass without it. Fail as "not
+  // configured" rather than ship a pass that will not open.
+  const logo = await getPublicAsset(ICON_ASSET);
+  if (!logo) throw new ConfigError(`public asset ${ICON_ASSET}`);
 
   const manifest: Record<string, string> = {
     'pass.json': await sha1Hex(passBytes),
   };
 
-  const logo = await getPublicAsset('DigiCon.png');
-  if (logo) {
-    manifest['icon.png'] = await sha1Hex(logo);
-    manifest['icon@2x.png'] = await sha1Hex(logo);
-    manifest['logo.png'] = await sha1Hex(logo);
-    manifest['logo@2x.png'] = await sha1Hex(logo);
-  }
+  const images = ['icon.png', 'icon@2x.png', 'logo.png', 'logo@2x.png'];
+  const logoHash = await sha1Hex(logo);
+  for (const name of images) manifest[name] = logoHash;
 
   const manifestJson = JSON.stringify(manifest);
-  const signature = signManifest(
-    manifestJson,
-    normalizePem(required('APPLE_CERTIFICATE_PEM')),
-    normalizePem(required('APPLE_PRIVATE_KEY_PEM')),
-    normalizePem(required('APPLE_WWDR_CERTIFICATE_PEM')),
-  );
+  const signature = signManifest(manifestJson, certificatePem, privateKeyPem, wwdrPem);
 
   const zip = new JSZip();
   zip.file('pass.json', passBytes);
   zip.file('manifest.json', manifestJson);
   zip.file('signature', signature);
-
-  if (logo) {
-    zip.file('icon.png', logo);
-    zip.file('icon@2x.png', logo);
-    zip.file('logo.png', logo);
-    zip.file('logo@2x.png', logo);
-  }
+  for (const name of images) zip.file(name, logo);
 
   return new Uint8Array(
     await zip.generateAsync({
@@ -371,137 +339,74 @@ async function buildPkpass(
   );
 }
 
-Deno.serve(async (request) => {
-  const origin = request.headers.get('Origin');
+Deno.serve(
+  browserHandler(
+    async (request) => {
+      /*
+       * Wallet issuance is an authenticated, owner-only, paid action. The
+       * caller is validated by Supabase Auth; tokens issued to "Sign in with
+       * DigiCon" apps are refused (identity only).
+       */
+      const user = await requireUser(request);
 
-  if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders(origin) });
-  }
+      const body = await readJson(request);
+      const cardId = String(body.card_id ?? '').trim();
 
-  if (request.method !== 'POST') {
-    return json({ error: 'Method not allowed.' }, 405, origin);
-  }
+      // Strict RFC 4122 shape.
+      if (!UUID_RE.test(cardId)) {
+        throw new HttpError(400, 'A valid card_id is required.');
+      }
 
-  try {
-    const supabaseUrl = required('SUPABASE_URL');
-    const serviceRoleKey = required('SUPABASE_SERVICE_ROLE_KEY');
+      const admin = adminClient();
+      const { data: card, error } = await admin
+        .from('business_cards')
+        .select(
+          'id,slug,user_id,full_name,job_title,company,email,phone,website,address,photo_url,card_color,accent_color,is_active',
+        )
+        .eq('id', cardId)
+        .eq('is_active', true)
+        .maybeSingle();
 
-    /*
-     * Wallet issuance is an authenticated, entitled action.
-     *
-     * This endpoint previously ran with `verify_jwt = false`, a service-role
-     * client, and no auth check, so anyone who guessed a card UUID could mint
-     * a signed pass. Each request also performs PKCS#7 signing and DEFLATE
-     * compression, making it a cheap cost-amplification target.
-     */
-    const authorization = request.headers.get('Authorization');
-    if (!authorization?.startsWith('Bearer ')) {
-      return json({ error: 'Authentication required.' }, 401, origin);
-    }
+      if (error) {
+        console.error('Card lookup failed:', error);
+        throw new HttpError(500, 'Unable to load the business card.');
+      }
 
-    const admin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+      // Not-found and not-yours return an identical response so this endpoint
+      // cannot be used to enumerate which card UUIDs exist.
+      if (!card || card.user_id !== user.id) {
+        throw new HttpError(404, 'Active business card not found.');
+      }
 
-    const {
-      data: { user },
-      error: userError,
-    } = await admin.auth.getUser(authorization.slice('Bearer '.length).trim());
-
-    if (userError || !user) {
-      return json({ error: 'Invalid authentication session.' }, 401, origin);
-    }
-
-    // Apps signed in through "Sign in with DigiCon" get identity only.
-    if (oauthClientId(authorization)) {
-      return json({ error: 'Not available to connected apps.' }, 403, origin);
-    }
-
-    const body = await request.json().catch(() => null);
-    const cardId = String(
-      (body as { card_id?: unknown } | null)?.card_id ?? '',
-    ).trim();
-
-    // Strict RFC 4122 shape. The previous /^[0-9a-f-]{36}$/i accepted values
-    // such as 36 consecutive hyphens.
-    if (!UUID_RE.test(cardId)) {
-      return json({ error: 'A valid card_id is required.' }, 400, origin);
-    }
-
-    const { data: card, error } = await admin
-      .from('business_cards')
-      .select(
-        'id,user_id,full_name,job_title,company,email,phone,website,address,bio,photo_url,card_color,accent_color,is_active',
-      )
-      .eq('id', cardId)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    if (error) {
-      console.error('Card lookup failed:', error);
-      return json({ error: 'Unable to load the business card.' }, 500, origin);
-    }
-
-    // Not-found and not-yours return an identical response so this endpoint
-    // cannot be used to enumerate which card UUIDs exist.
-    if (!card || card.user_id !== user.id) {
-      return json({ error: 'Active business card not found.' }, 404, origin);
-    }
-
-    /*
-     * Wallet download is a paid entitlement. Enforced server-side because the
-     * browser check in src/lib/entitlements.ts can be bypassed by calling this
-     * endpoint directly.
-     */
-    // Same rule as the rest of the app: profiles.plan is pro or business
-    // (set by Stripe or an admin). The old PayPal `subscriptions` table is retired.
-    const { data: walletAllowed, error: capabilityError } = await admin.rpc(
-      'digicon_has_capability',
-      { p_user_id: user.id, p_capability: 'wallet.export', p_resource_id: card.id },
-    );
-    if (capabilityError) throw capabilityError;
-
-    if (walletAllowed !== true) {
-      return json(
-        {
-          error:
-            'Apple Wallet download is available after upgrading your DigiCon plan.',
-          upgradeRequired: true,
-        },
-        402,
-        origin,
+      /*
+       * Wallet download is a paid entitlement, enforced here because the
+       * browser preflight in src/lib/wallet.ts can be bypassed.
+       */
+      const { data: walletAllowed, error: capabilityError } = await admin.rpc(
+        'digicon_has_capability',
+        { p_user_id: user.id, p_capability: 'wallet.export', p_resource_id: card.id },
       );
-    }
+      if (capabilityError) throw capabilityError;
 
-    const pass = await buildPkpass(card);
+      if (walletAllowed !== true) {
+        throw new HttpError(
+          402,
+          'Apple Wallet download is available after upgrading your DigiCon plan.',
+          { upgradeRequired: true },
+        );
+      }
 
-    return json(
-      {
+      const pass = await buildPkpass(card);
+
+      return {
         passBase64: bytesToBase64(pass),
         filename: `${safeFilename(String(card.full_name))}.pkpass`,
-      },
-      200,
-      origin,
-    );
-  } catch (cause) {
-    console.error('Apple Wallet pass generation failed:', cause);
-
-    /*
-     * Configuration failures are logged with the secret name but never
-     * returned. The previous version echoed `error.message` verbatim, leaking
-     * strings such as "Missing required secret: APPLE_PRIVATE_KEY_PEM".
-     */
-    const isConfig =
-      cause instanceof Error && cause.message.startsWith('CONFIG:');
-
-    return json(
-      {
-        error: isConfig
-          ? 'Apple Wallet is not configured for this deployment.'
-          : 'Unable to generate the Apple Wallet pass.',
-      },
-      isConfig ? 503 : 500,
-      origin,
-    );
-  }
-});
+      };
+    },
+    {
+      errorKey: 'error',
+      internalError: 'Unable to generate the Apple Wallet pass.',
+      notConfigured: 'Apple Wallet is not configured for this deployment.',
+    },
+  ),
+);

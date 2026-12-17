@@ -11,65 +11,38 @@
  * link. No Google API call is required for the save flow — the signed JWT is
  * itself the authorisation.
  *
+ * POST { card_id } with the owner's Supabase JWT.
+ * → { saveUrl }  ·  errors: { error, upgradeRequired? } (read by src/lib/wallet.ts)
+ *
  * Required secrets:
- *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+ *   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
  *   GOOGLE_WALLET_ISSUER_ID              e.g. 3388000000012345678
  *   GOOGLE_WALLET_CLASS_ID               e.g. 3388000000012345678.digicon-card
  *   GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL
  *   GOOGLE_WALLET_PRIVATE_KEY            PEM, literal \n sequences permitted
- *   PUBLIC_APP_URL
  * Optional:
- *   WALLET_ALLOWED_ORIGINS               comma-separated allowlist
+ *   APP_ALLOWED_ORIGINS  CORS allowlist and the JWT `origins` claim
+ *                        (legacy fallback: WALLET_ALLOWED_ORIGINS)
+ *   PUBLIC_APP_URL       public site the pass links to; defaults to the first
+ *                        allowed origin
  */
 
-import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
-import { oauthClientId } from '../_shared/stripe.ts';
-
-/* ------------------------------------------------------------------ */
-/*  CORS                                                               */
-/* ------------------------------------------------------------------ */
-
-/*
- * The previous implementation defaulted `Access-Control-Allow-Origin` to `*`.
- * Combined with `verify_jwt = false` that let any site on the internet drive
- * this endpoint. Origins are now matched against an explicit allowlist.
- */
-const ALLOWED_ORIGINS = (Deno.env.get('WALLET_ALLOWED_ORIGINS') ??
-  'https://digicon.cards')
-  .split(',')
-  .map((value) => value.trim())
-  .filter(Boolean);
-
-function corsHeaders(origin: string | null): Record<string, string> {
-  const allowed =
-    origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
-
-  return {
-    'Access-Control-Allow-Origin': allowed,
-    'Access-Control-Allow-Headers':
-      'authorization, apikey, content-type, x-client-info',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Max-Age': '86400',
-    Vary: 'Origin',
-    'Cache-Control': 'no-store',
-  };
-}
-
-const json = (body: unknown, status: number, origin: string | null) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' },
-  });
+import {
+  adminClient,
+  ALLOWED_ORIGINS,
+  appUrl,
+  browserHandler,
+  ConfigError,
+  HttpError,
+  readJson,
+  required,
+  requireUser,
+} from '../_shared/supabaseClients.ts';
+import { publicCardUrl } from '../_shared/stripe.ts';
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
-
-function required(name: string): string {
-  const value = Deno.env.get(name)?.trim();
-  if (!value) throw new Error(`CONFIG:${name}`);
-  return value;
-}
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -90,7 +63,7 @@ function pemToPkcs8(pem: string): Uint8Array {
     .replace(/-----END [^-]+-----/, '')
     .replace(/\s+/g, '');
 
-  if (!body) throw new Error('CONFIG:GOOGLE_WALLET_PRIVATE_KEY');
+  if (!body) throw new ConfigError('GOOGLE_WALLET_PRIVATE_KEY');
 
   const raw = atob(body);
   const bytes = new Uint8Array(raw.length);
@@ -221,8 +194,7 @@ function buildGenericObject(card: CardRow, publicUrl: string) {
 }
 
 async function buildSaveUrl(card: CardRow): Promise<string> {
-  const appUrl = required('PUBLIC_APP_URL').replace(/\/$/, '');
-  const publicUrl = `${appUrl}/c/${encodeURIComponent(String(card.id))}`;
+  const publicUrl = publicCardUrl(appUrl(), card as { id: unknown; slug?: unknown });
 
   const issuer = required('GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL');
   const privateKey = required('GOOGLE_WALLET_PRIVATE_KEY');
@@ -237,6 +209,7 @@ async function buildSaveUrl(card: CardRow): Promise<string> {
     iat: now,
     // Short-lived: the link is consumed immediately by the client redirect.
     exp: now + 300,
+    // Sites allowed to show the save button: the SPA's origins (never empty).
     origins: ALLOWED_ORIGINS,
     payload: { genericObjects: [buildGenericObject(card, publicUrl)] },
   };
@@ -255,127 +228,68 @@ async function buildSaveUrl(card: CardRow): Promise<string> {
 /*  Handler                                                            */
 /* ------------------------------------------------------------------ */
 
-Deno.serve(async (request) => {
-  const origin = request.headers.get('Origin');
+Deno.serve(
+  browserHandler(
+    async (request) => {
+      /*
+       * Wallet issuance is an authenticated, owner-only, paid action. The
+       * caller is validated by Supabase Auth; tokens issued to "Sign in with
+       * DigiCon" apps are refused (identity only).
+       */
+      const user = await requireUser(request);
 
-  if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders(origin) });
-  }
+      const body = await readJson(request);
+      const cardId = String(body.card_id ?? '').trim();
 
-  if (request.method !== 'POST') {
-    return json({ error: 'Method not allowed.' }, 405, origin);
-  }
+      if (!UUID_RE.test(cardId)) {
+        throw new HttpError(400, 'A valid card_id is required.');
+      }
 
-  try {
-    const supabaseUrl = required('SUPABASE_URL');
-    const serviceRoleKey = required('SUPABASE_SERVICE_ROLE_KEY');
+      const admin = adminClient();
+      const { data: card, error: cardError } = await admin
+        .from('business_cards')
+        .select(
+          'id,slug,user_id,full_name,job_title,company,email,phone,website,address,photo_url,card_color,accent_color,is_active',
+        )
+        .eq('id', cardId)
+        .eq('is_active', true)
+        .maybeSingle();
 
-    /*
-     * Wallet issuance is an authenticated, entitled action.
-     *
-     * The previous version ran with `verify_jwt = false`, a service-role
-     * client, and no auth check at all, so anyone who guessed a card UUID
-     * could mint passes — and each request performed expensive signing work,
-     * making it a cheap amplification vector.
-     */
-    const authorization = request.headers.get('Authorization');
-    if (!authorization?.startsWith('Bearer ')) {
-      return json({ error: 'Authentication required.' }, 401, origin);
-    }
+      if (cardError) {
+        console.error('Card lookup failed:', cardError);
+        throw new HttpError(500, 'Unable to load the business card.');
+      }
 
-    const admin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+      // Not-found and not-yours return the same response so the endpoint cannot
+      // be used to enumerate which card UUIDs exist.
+      if (!card || card.user_id !== user.id) {
+        throw new HttpError(404, 'Active business card not found.');
+      }
 
-    const {
-      data: { user },
-      error: userError,
-    } = await admin.auth.getUser(authorization.slice('Bearer '.length).trim());
-
-    if (userError || !user) {
-      return json({ error: 'Invalid authentication session.' }, 401, origin);
-    }
-
-    // Apps signed in through "Sign in with DigiCon" get identity only.
-    if (oauthClientId(authorization)) {
-      return json({ error: 'Not available to connected apps.' }, 403, origin);
-    }
-
-    const body = await request.json().catch(() => null);
-    const cardId = String(
-      (body as { card_id?: unknown } | null)?.card_id ?? '',
-    ).trim();
-
-    if (!UUID_RE.test(cardId)) {
-      return json({ error: 'A valid card_id is required.' }, 400, origin);
-    }
-
-    const { data: card, error: cardError } = await admin
-      .from('business_cards')
-      .select(
-        'id,user_id,full_name,job_title,company,email,phone,website,address,bio,photo_url,card_color,accent_color,is_active',
-      )
-      .eq('id', cardId)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    if (cardError) {
-      console.error('Card lookup failed:', cardError);
-      return json({ error: 'Unable to load the business card.' }, 500, origin);
-    }
-
-    // Not-found and not-yours return the same response so the endpoint cannot
-    // be used to enumerate which card UUIDs exist.
-    if (!card || card.user_id !== user.id) {
-      return json({ error: 'Active business card not found.' }, 404, origin);
-    }
-
-    /*
-     * Wallet download is a paid entitlement. Enforced here rather than
-     * trusting the browser check in src/lib/entitlements.ts, which a user can
-     * bypass by calling this endpoint directly.
-     */
-    // Same rule as the rest of the app: profiles.plan is pro or business
-    // (set by Stripe or an admin). The old PayPal `subscriptions` table is retired.
-    const { data: walletAllowed, error: capabilityError } = await admin.rpc(
-      'digicon_has_capability',
-      { p_user_id: user.id, p_capability: 'wallet.export', p_resource_id: card.id },
-    );
-    if (capabilityError) throw capabilityError;
-
-    if (walletAllowed !== true) {
-      return json(
-        {
-          error:
-            'Google Wallet download is available after upgrading your DigiCon plan.',
-          upgradeRequired: true,
-        },
-        402,
-        origin,
+      /*
+       * Wallet download is a paid entitlement, enforced here because the
+       * browser preflight in src/lib/wallet.ts can be bypassed.
+       */
+      const { data: walletAllowed, error: capabilityError } = await admin.rpc(
+        'digicon_has_capability',
+        { p_user_id: user.id, p_capability: 'wallet.export', p_resource_id: card.id },
       );
-    }
+      if (capabilityError) throw capabilityError;
 
-    return json({ saveUrl: await buildSaveUrl(card) }, 200, origin);
-  } catch (cause) {
-    console.error('Google Wallet pass generation failed:', cause);
+      if (walletAllowed !== true) {
+        throw new HttpError(
+          402,
+          'Google Wallet download is available after upgrading your DigiCon plan.',
+          { upgradeRequired: true },
+        );
+      }
 
-    /*
-     * Configuration failures name the missing secret in the logs only.
-     * The previous implementation returned `error.message` verbatim, leaking
-     * strings such as "Missing required secret: GOOGLE_WALLET_PRIVATE_KEY"
-     * to unauthenticated callers.
-     */
-    const isConfig =
-      cause instanceof Error && cause.message.startsWith('CONFIG:');
-
-    return json(
-      {
-        error: isConfig
-          ? 'Google Wallet is not configured for this deployment.'
-          : 'Unable to generate the Google Wallet pass.',
-      },
-      isConfig ? 503 : 500,
-      origin,
-    );
-  }
-});
+      return { saveUrl: await buildSaveUrl(card) };
+    },
+    {
+      errorKey: 'error',
+      internalError: 'Unable to generate the Google Wallet pass.',
+      notConfigured: 'Google Wallet is not configured for this deployment.',
+    },
+  ),
+);

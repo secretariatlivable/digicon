@@ -24,6 +24,7 @@ type WalletResponse = {
   filename?: string;
   saveUrl?: string;
   error?: string;
+  upgradeRequired?: boolean;
 };
 
 type CapabilityResponse = {
@@ -34,11 +35,6 @@ type CapabilityResponse = {
 };
 
 type WalletPlatform = 'apple' | 'google';
-
-const APP_ORIGIN =
-  (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)
-    ?.trim()
-    .replace(/\/$/, '') || 'https://digicon.cards';
 
 /* ------------------------------------------------------------------ */
 /* Validation helpers                                                  */
@@ -240,16 +236,15 @@ async function invokeWalletFunction(
    */
   await requireWalletCapability(normalizedCardId);
 
-  const cardUrl = `${APP_ORIGIN}/c/${encodeURIComponent(
-    normalizedCardId,
-  )}`;
-
+  /*
+   * Only the card id is sent: the function loads the card itself and builds
+   * the public /c/:slug link server-side.
+   */
   const { data, error } = await supabase.functions.invoke<WalletResponse>(
     functionName,
     {
       body: {
         card_id: normalizedCardId,
-        card_url: cardUrl,
       },
     },
   );
