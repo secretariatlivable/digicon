@@ -479,3 +479,24 @@
     color: var(--muted-foreground);
   }
 }
+
+/* ---------------------------------------------------------------- Blog CMS visual editor */
+.blog-editor-content h2 { font-family: var(--font-heading, inherit); font-size: 1.5rem; font-weight: 700; margin: 1.75rem 0 0.75rem; }
+.blog-editor-content h3 { font-family: var(--font-heading, inherit); font-size: 1.25rem; font-weight: 600; margin: 1.5rem 0 0.5rem; }
+.blog-editor-content h4 { font-size: 1.1rem; font-weight: 600; margin: 1.25rem 0 0.5rem; }
+.blog-editor-content p { margin: 0 0 1rem; }
+.blog-editor-content ul { list-style: disc; padding-left: 1.5rem; margin: 0 0 1rem; }
+.blog-editor-content ol { list-style: decimal; padding-left: 1.5rem; margin: 0 0 1rem; }
+.blog-editor-content li > p { margin: 0 0 0.25rem; }
+.blog-editor-content blockquote { border-left: 4px solid color-mix(in oklab, var(--color-sky, #38bdf8) 60%, transparent); padding: 0.25rem 0 0.25rem 1rem; margin: 0 0 1rem; font-style: italic; opacity: 0.85; }
+.blog-editor-content a { color: var(--color-sky, #38bdf8); text-decoration: underline; text-underline-offset: 2px; }
+.blog-editor-content hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.blog-editor-content code { border-radius: 0.25rem; background: var(--muted); padding: 0.1rem 0.35rem; font-size: 0.9em; }
+.blog-editor-content pre { border-radius: 0.5rem; background: var(--muted); padding: 0.75rem 1rem; overflow-x: auto; margin: 0 0 1rem; }
+.blog-editor-content img { display: block; max-width: 100%; height: auto; max-height: 28rem; margin: 1rem auto; border-radius: 0.75rem; }
+.blog-editor-content img.ProseMirror-selectednode { outline: 3px solid var(--ring); outline-offset: 2px; }
+.blog-editor-content table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; font-size: 0.9rem; table-layout: fixed; }
+.blog-editor-content th, .blog-editor-content td { border: 1px solid var(--border); padding: 0.4rem 0.6rem; vertical-align: top; position: relative; }
+.blog-editor-content th { background: var(--muted); font-weight: 600; text-align: left; }
+.blog-editor-content .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in oklab, var(--ring) 20%, transparent); pointer-events: none; }
+.blog-editor-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--muted-foreground); }
