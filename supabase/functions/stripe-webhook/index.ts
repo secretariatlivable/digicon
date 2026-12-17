@@ -18,7 +18,7 @@ import { adminClient } from "../_shared/supabaseClients.ts";
 import { GRANTING_EVENTS, jsonResponse, verifyStripeSignature } from "../_shared/stripe.ts";
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") return jsonResponse({ detail: "Method not allowed" }, 405);
+  if (req.method !== "POST") return jsonResponse({ detail: "Method not allowed" }, 405, { Allow: "POST" });
 
   const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET")?.trim();
   if (!secret) return jsonResponse({ detail: "Stripe webhook is not configured." }, 503);

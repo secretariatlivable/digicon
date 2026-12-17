@@ -53,5 +53,5 @@ Deno.serve(
     }
 
     return { session_id: sessionId, status: record.status, payment_status: record.payment_status };
-  }),
+  }, { notConfigured: "Payments are not configured for this deployment." }),
 );

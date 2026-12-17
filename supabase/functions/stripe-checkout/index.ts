@@ -62,5 +62,5 @@ Deno.serve(
     if (insertError) console.error("[digicon] could not record transaction", insertError);
 
     return { checkout_url: checkoutUrl, session_id: sessionId };
-  }),
+  }, { notConfigured: "Payments are not configured for this deployment." }),
 );

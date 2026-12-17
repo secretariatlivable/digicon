@@ -10,6 +10,16 @@
 /*  Origins, CORS and JSON responses                                   */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The live DigiCon site. Used only when no origin is configured, so that CORS
+ * never answers with an empty Access-Control-Allow-Origin and wallet passes
+ * never link to a domain DigiCon does not own.
+ */
+export const DEFAULT_APP_ORIGIN = "https://digicon.asilvainnovations.com";
+
+/** Largest JSON body a browser-facing function reads (they all take a few ids). */
+export const MAX_BROWSER_BODY_BYTES = 16 * 1024;
+
 /** "https://a.com, https://b.com/" → ["https://a.com", "https://b.com"]. */
 export function parseOrigins(raw: string | undefined | null): string[] {
   return (raw ?? "")
@@ -18,8 +28,43 @@ export function parseOrigins(raw: string | undefined | null): string[] {
     .filter((value) => value && value !== "*");
 }
 
+/**
+ * The allowlist from the first setting that yields at least one origin
+ * (APP_ALLOWED_ORIGINS, then the legacy WALLET_ALLOWED_ORIGINS), else the live
+ * site. Never empty.
+ */
+export function resolveAllowedOrigins(...raws: Array<string | undefined | null>): string[] {
+  for (const raw of raws) {
+    const origins = parseOrigins(raw);
+    if (origins.length > 0) return origins;
+  }
+  return [DEFAULT_APP_ORIGIN];
+}
+
+/**
+ * The public SPA base URL (origin plus any deploy base path, no trailing
+ * slash): PUBLIC_APP_URL when set, else the first allowed origin, else the
+ * live site.
+ */
+export function publicAppUrl(envValue: string | undefined | null, allowedOrigins: string[]): string {
+  const configured = (envValue ?? "").trim().replace(/\/+$/, "");
+  if (configured) return configured;
+  return allowedOrigins[0] ?? DEFAULT_APP_ORIGIN;
+}
+
+/**
+ * The public card page for a card. The SPA route /c/:slug resolves cards by
+ * slug (get_public_card), so the id is only a fallback for a card that has no
+ * slug yet.
+ */
+export function publicCardUrl(appUrl: string, card: { id: unknown; slug?: unknown }): string {
+  const slug = typeof card.slug === "string" ? card.slug.trim() : "";
+  const key = slug || String(card.id ?? "");
+  return `${appUrl.replace(/\/+$/, "")}/c/${encodeURIComponent(key)}`;
+}
+
 export function corsHeaders(origin: string | null, allowed: string[]): Record<string, string> {
-  const match = origin && allowed.includes(origin.toLowerCase()) ? origin : (allowed[0] ?? "");
+  const match = origin && allowed.includes(origin.toLowerCase()) ? origin : (allowed[0] ?? DEFAULT_APP_ORIGIN);
   return {
     "Access-Control-Allow-Origin": match,
     "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -30,12 +75,21 @@ export function corsHeaders(origin: string | null, allowed: string[]): Record<st
   };
 }
 
-/** Error bodies use `detail`, the shape src/lib/api.ts reads. */
+/**
+ * JSON response, never cached. Stripe functions put errors in `detail` (the
+ * shape src/lib/api.ts reads); wallet functions use `error` (src/lib/wallet.ts).
+ */
 export function jsonResponse(body: unknown, status: number, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...headers, "Content-Type": "application/json" },
+    headers: { "Cache-Control": "no-store", ...headers, "Content-Type": "application/json" },
   });
+}
+
+/** True when the bytes start with the PNG signature (not, say, an SPA's index.html). */
+export function isPng(bytes: Uint8Array): boolean {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  return bytes.length > signature.length && signature.every((byte, index) => bytes[index] === byte);
 }
 
 const PATH_SEGMENT = /^[A-Za-z0-9._~-]+$/;
