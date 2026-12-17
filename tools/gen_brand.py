@@ -15,11 +15,14 @@ import tempfile
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-PUBLIC = os.environ.get("DIGICON_PUBLIC", "/root/digicon_src/project/public")
+PUBLIC = os.environ.get("DIGICON_PUBLIC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public"))
 MEDIA = os.path.join(PUBLIC, "media")
 os.makedirs(MEDIA, exist_ok=True)
 
-LOGO = os.path.join(PUBLIC, "DigiCon.png")
+# The source mark. DigiCon.png is the original master; fall back to the shipped
+# 512px app icon so the script runs from a clean checkout.
+LOGO = next((p for p in (os.path.join(PUBLIC, "DigiCon.png"), os.path.join(PUBLIC, "icon-512.png"))
+             if os.path.exists(p)), os.path.join(PUBLIC, "icon-512.png"))
 BRAND_BG = (5, 7, 16)
 PRIMARY = (0x00, 0x7A, 0xFF)
 INFO = (0x5A, 0xC8, 0xFA)
@@ -267,6 +270,10 @@ def ambient_video(seconds=8, fps=24, w=1280, h=720):
 
 
 if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["og"]:  # regenerate only the Open Graph image
+        og_image()
+        sys.exit(0)
     icons()
     og_image()
     ambient_video()

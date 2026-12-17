@@ -104,6 +104,12 @@ function useArticleSeo(post?: BlogPost) {
     setPropertyTag("og:title", title);
     setPropertyTag("og:description", description);
     setPropertyTag("og:url", canonicalUrl);
+    // Social crawlers need an absolute image URL; fall back to the site card.
+    const image = post.cover_url
+      ? new URL(post.cover_url, window.location.origin).href
+      : `${window.location.origin}/media/og-image.jpg`;
+    setPropertyTag("og:image", image);
+    setMetaTag("twitter:image", image);
 
     let canonical = document.head.querySelector<HTMLLinkElement>(
       'link[rel="canonical"]',
@@ -141,7 +147,7 @@ function useArticleSeo(post?: BlogPost) {
         name: "DigiCon",
       },
       keywords: post.tags.join(", "),
-      image: post.cover_url || undefined,
+      image,
     });
 
     document.head.appendChild(schema);

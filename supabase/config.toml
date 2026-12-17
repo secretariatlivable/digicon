@@ -32,8 +32,6 @@ additional_redirect_urls = [
   "http://localhost:5173/**",
   "http://localhost:3000/**",
   "https://digicon.asilvainnovations.com/**",
-  "https://digicon.ph/**",
-  "https://www.digicon.ph/**",
   "https://secretariatlivable.github.io/digicon/**",
 ]
 jwt_expiry = 3600
