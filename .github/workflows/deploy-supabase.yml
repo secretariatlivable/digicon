@@ -1,0 +1,138 @@
+name: Deploy Supabase
+
+# Rolls the backend in this repo out to the live Supabase project:
+# database migrations, the Edge Function CORS secret, and every Edge Function.
+# Run it from GitHub: Actions → Deploy Supabase → Run workflow.
+# Setup and troubleshooting: docs/deploy-supabase.md
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preview = show what would change, apply nothing. deploy = apply it."
+        type: choice
+        options: [deploy, preview]
+        default: deploy
+      migrations:
+        description: Apply database migrations
+        type: boolean
+        default: true
+      functions:
+        description: Deploy Edge Functions
+        type: boolean
+        default: true
+
+# Never run two deploys at once, and never cancel one halfway through a migration.
+concurrency:
+  group: deploy-supabase
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_REF: pqjdhquhkuetyomgleul
+  APP_ALLOWED_ORIGINS: https://digicon.asilvainnovations.com
+  SUPABASE_CLI_VERSION: 3.7.0
+
+jobs:
+  deploy:
+    name: ${{ inputs.mode == 'preview' && 'Preview' || 'Deploy' }} to Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # The CLI reads the access token from this variable; nothing is written to disk.
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      APPLY: ${{ inputs.mode == 'deploy' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the repository secrets are set
+        run: |
+          missing=0
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::Add the SUPABASE_ACCESS_TOKEN repository secret (see docs/deploy-supabase.md)."
+            missing=1
+          fi
+          if [ "${{ inputs.migrations }}" = "true" ] && [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::error::Add the SUPABASE_DB_PASSWORD repository secret (see docs/deploy-supabase.md)."
+            missing=1
+          fi
+          exit $missing
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Link the DigiCon project
+        run: supabase link --project-ref "$PROJECT_REF"
+
+      # ------------------------------------------------------------ database
+      - name: Migration history (local vs live)
+        if: inputs.migrations
+        run: supabase migration list --remote --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Migrations that would be applied
+        if: inputs.migrations
+        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --dry-run
+
+      - name: Apply migrations
+        if: inputs.migrations && env.APPLY == 'true'
+        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+
+      # ------------------------------------------------------------ functions
+      - name: Set the CORS allowlist secret
+        if: inputs.functions && env.APPLY == 'true'
+        run: supabase secrets set "APP_ALLOWED_ORIGINS=$APP_ALLOWED_ORIGINS" --yes
+
+      - name: Deploy Edge Functions
+        if: inputs.functions && env.APPLY == 'true'
+        # --use-api bundles on Supabase's side (no Docker). verify_jwt per
+        # function comes from supabase/config.toml.
+        run: supabase functions deploy --use-api --project-ref "$PROJECT_REF" --yes
+
+      - name: Smoke test the live functions
+        if: inputs.functions && env.APPLY == 'true'
+        run: |
+          base="https://$PROJECT_REF.supabase.co/functions/v1"
+          fail=0
+
+          # stripe-webhook is public (signature-checked), so a GET reaches our code.
+          # The new build answers 405 with an Allow header; the old one had none.
+          headers=$(curl -s -o /dev/null -D - -X GET "$base/stripe-webhook")
+          status=$(printf '%s' "$headers" | head -n1 | awk '{print $2}')
+          if [ "$status" = "405" ] && printf '%s' "$headers" | grep -qi '^allow: POST'; then
+            echo "✓ stripe-webhook is live and running the new build"
+          else
+            echo "::error::stripe-webhook answered $status without the new Allow header"
+            fail=1
+          fi
+
+          # Browser-facing functions must allow the live site in CORS preflight.
+          for fn in apple-wallet-pass google-wallet-pass stripe-checkout stripe-payment-status; do
+            origin=$(curl -s -o /dev/null -D - -X OPTIONS "$base/$fn" \
+              -H "Origin: $APP_ALLOWED_ORIGINS" \
+              -H "Access-Control-Request-Method: POST" \
+              | grep -i '^access-control-allow-origin:' | tr -d '\r' | awk '{print $2}')
+            if [ "$origin" = "$APP_ALLOWED_ORIGINS" ]; then
+              echo "✓ $fn allows $APP_ALLOWED_ORIGINS"
+            else
+              echo "::warning::$fn preflight returned allow-origin '${origin:-none}'"
+            fi
+          done
+          exit $fail
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Supabase ${{ inputs.mode }} — project \`$PROJECT_REF\`"
+            echo ""
+            echo "| Step | Result |"
+            echo "| --- | --- |"
+            echo "| Migrations | ${{ inputs.migrations && (env.APPLY == 'true' && 'applied' || 'previewed') || 'skipped' }} |"
+            echo "| Edge Functions | ${{ inputs.functions && (env.APPLY == 'true' && 'deployed' || 'not deployed (preview)') || 'skipped' }} |"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo ""
+            echo "Job status: **${{ job.status }}**. Details are in the step logs above."
+          } >> "$GITHUB_STEP_SUMMARY"
