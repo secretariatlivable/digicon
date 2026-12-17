@@ -160,7 +160,7 @@ export function SiteFooter() {
                 <Mail className="h-4 w-4" aria-hidden="true" />
               </a>
               <a
-                href="https://digicon.cards"
+                href="https://digicon.asilvainnovations.com"
                 aria-label="DigiCon website"
                 className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-white/55 transition-colors hover:border-digicon-info/40 hover:text-white"
               >
