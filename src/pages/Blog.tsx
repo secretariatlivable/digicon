@@ -17,7 +17,7 @@ import {
 } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Markdown } from "@/components/blog/Markdown";
+import { Markdown, SAFE_IMAGE_URL } from "@/components/blog/Markdown";
 import { getPublishedPost, listPublishedPosts } from "@/lib/blogApi";
 import type { BlogPost } from "@/types";
 
@@ -152,6 +152,22 @@ function useArticleSeo(post?: BlogPost) {
   }, [post]);
 }
 
+/** Cover image that hides itself if the URL is unsafe or fails to load. */
+function CoverImage({ src, alt, className, eager = false }: { src: string; alt: string; className: string; eager?: boolean }) {
+  if (!src || !SAFE_IMAGE_URL.test(src)) return null;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      className={className}
+      onError={(e) => { e.currentTarget.style.display = "none"; }}
+    />
+  );
+}
+
 function ArticleAuthor() {
   return (
     <p className="dense text-sm text-muted-foreground">
@@ -239,9 +255,14 @@ export function Blog() {
             <li key={post.id}>
               <Link
                 to={`/blog/${post.slug}`}
-                className="glass block rounded-xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
+                className="glass block overflow-hidden rounded-xl p-5 transition-transform duration-200 hover:-translate-y-0.5"
                 data-testid={`blog-post-${post.slug}`}
               >
+                <CoverImage
+                  src={post.cover_url}
+                  alt=""
+                  className="-mx-5 -mt-5 mb-4 aspect-[2/1] w-[calc(100%+2.5rem)] max-w-none object-cover"
+                />
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary" className="dense">
                     {post.category}
@@ -346,6 +367,13 @@ export function BlogArticle() {
                 {getReadingTime(post.data.body)}
               </span>
             </div>
+
+            <CoverImage
+              src={post.data.cover_url}
+              alt={post.data.title}
+              eager
+              className="mt-8 aspect-[2/1] w-full rounded-xl border border-border/60 object-cover"
+            />
 
             <div data-testid="article-body">
               <Markdown

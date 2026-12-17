@@ -1,8 +1,8 @@
 // Small, dependency-free Markdown renderer for blog articles.
 // Everything is emitted as React elements (never raw HTML), so article content
 // cannot inject markup or scripts. Supported: headings, paragraphs, bold,
-// italic, inline code, links, bullet/numbered lists, blockquotes, tables,
-// horizontal rules and fenced code blocks.
+// italic, inline code, links, images (WebP/PNG/JPG via https or same-site paths),
+// bullet/numbered lists, blockquotes, tables, horizontal rules and fenced code blocks.
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -13,8 +13,12 @@ type Block =
   | { t: "ol"; items: string[] }
   | { t: "quote"; text: string }
   | { t: "hr" }
+  | { t: "img"; alt: string; src: string; caption: string }
   | { t: "code"; text: string }
   | { t: "table"; head: string[]; rows: string[][] };
+
+// `![alt](url)` or `![alt](url "caption")` on a line of its own.
+const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/;
 
 const isTableSep = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
 const splitRow = (l: string) =>
@@ -50,6 +54,13 @@ function parseMarkdown(src: string): Block[] {
       // The page already renders the article title as <h1>, so "#" becomes <h2>.
       const level = Math.min(4, Math.max(2, h[1].length)) as 2 | 3 | 4;
       out.push({ t: "h", level, text: h[2] });
+      i++;
+      continue;
+    }
+
+    const img = IMAGE_LINE.exec(line);
+    if (img) {
+      out.push({ t: "img", alt: img[1].trim(), src: img[2], caption: (img[3] ?? "").trim() });
       i++;
       continue;
     }
@@ -96,6 +107,7 @@ function parseMarkdown(src: string): Block[] {
       i < lines.length &&
       lines[i].trim() &&
       !/^(#{1,4}\s|```|\s*>|\s*[-*+]\s+|\s*\d+[.)]\s+)/.test(lines[i]) &&
+      !IMAGE_LINE.test(lines[i]) &&
       !(lines[i].includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1]))
     ) {
       buf.push(lines[i++].trim());
@@ -106,9 +118,22 @@ function parseMarkdown(src: string): Block[] {
 }
 
 const SAFE_URL = /^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i;
+// Images load without a click, so they must be https (or same-site) — never http, data: or javascript:.
+export const SAFE_IMAGE_URL = /^(https:\/\/[^\s"'<>]+|\/(?!\/)[^\s"'<>]*)$/i;
+
+function ArticleImage({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
+  if (!SAFE_IMAGE_URL.test(src)) return null;
+  return (
+    <figure className="!my-8">
+      <img src={src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+        className="mx-auto h-auto max-h-[36rem] w-full rounded-xl border border-border/60 object-contain" />
+      {caption && <figcaption className="dense mt-2 text-center text-sm text-muted-foreground">{caption}</figcaption>}
+    </figure>
+  );
+}
 
 function Inline({ text }: { text: string }): ReactNode {
-  const re = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*\s][^*]*\*|_[^_\s][^_]*_|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/g;
+  const re = /(!\[[^\]]*\]\([^)\s]+\)|\*\*[^*]+\*\*|__[^_]+__|\*[^*\s][^*]*\*|_[^_\s][^_]*_|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/g;
   const parts = text.split(re).filter((p) => p !== "");
   return (
     <>
@@ -119,6 +144,13 @@ function Inline({ text }: { text: string }): ReactNode {
           return <em key={idx}><Inline text={part.slice(1, -1)} /></em>;
         if (/^`[^`]+`$/.test(part))
           return <code key={idx} className="rounded bg-muted px-1.5 py-0.5 text-[0.9em]">{part.slice(1, -1)}</code>;
+        const inlineImg = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(part);
+        if (inlineImg) {
+          return SAFE_IMAGE_URL.test(inlineImg[2]) ? (
+            <img key={idx} src={inlineImg[2]} alt={inlineImg[1]} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+              className="inline-block h-auto max-h-80 max-w-full rounded-lg align-middle" />
+          ) : null;
+        }
         const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part);
         if (link) {
           const [, label, href] = link;
@@ -170,6 +202,8 @@ export function Markdown({ source, className = "" }: { source: string; className
                 <Inline text={b.text} />
               </blockquote>
             );
+          case "img":
+            return <ArticleImage key={idx} src={b.src} alt={b.alt} caption={b.caption} />;
           case "hr":
             return <hr key={idx} className="border-border/60" />;
           case "code":
