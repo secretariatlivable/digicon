@@ -153,7 +153,7 @@ export function SiteFooter() {
           <div className="flex flex-col items-center gap-3 sm:items-end">
             <div className="flex items-center gap-2">
               <a
-                href="mailto:hello@digicon.cards"
+                href="mailto:digicon@asilvainnovations.com"
                 aria-label="Email DigiCon"
                 className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-white/55 transition-colors hover:border-digicon-info/40 hover:text-white"
               >
