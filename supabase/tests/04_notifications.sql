@@ -387,3 +387,31 @@ SELECT test.ok(
 
 UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '22222222-2222-4222-8222-222222222222';
 SELECT set_config('request.jwt.claim.sub', '', false);
+
+/* ------------------------------------------------------------------ */
+/*  10. Function hygiene and time zones                                 */
+/* ------------------------------------------------------------------ */
+
+SELECT test.ok(
+  'hygiene: digicon_is_paid_state is STABLE (it reads now()) and pins search_path',
+  (SELECT provolatile = 's' AND proconfig::text LIKE '%search_path%'
+     FROM pg_proc WHERE proname = 'digicon_is_paid_state')
+);
+
+DELETE FROM notifications WHERE user_id = '22222222-2222-4222-8222-222222222222';
+DELETE FROM notification_dedupe WHERE user_id = '22222222-2222-4222-8222-222222222222';
+-- Ends at 23:30 UTC = 07:30 the next day in Manila: the calendar date differs by zone.
+UPDATE profiles SET plan = 'pro',
+       plan_expires_at = date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + interval '3 days 23 hours 30 minutes'
+ WHERE id = '22222222-2222-4222-8222-222222222222';
+SET TIME ZONE 'UTC';
+SELECT public.digicon_run_daily_notifications();
+SET TIME ZONE 'Asia/Manila';
+SELECT public.digicon_run_daily_notifications();
+RESET TIME ZONE;
+SELECT test.ok(
+  'time zones: runs under different session time zones do not duplicate a warning',
+  (SELECT count(*) = 1 FROM notifications
+    WHERE user_id = '22222222-2222-4222-8222-222222222222' AND kind = 'billing.expiring')
+);
+UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '22222222-2222-4222-8222-222222222222';

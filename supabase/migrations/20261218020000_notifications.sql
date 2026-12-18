@@ -246,7 +246,8 @@ REVOKE ALL ON FUNCTION public.digicon_notify_admins(text, jsonb, text, text, uui
 CREATE OR REPLACE FUNCTION public.digicon_is_paid_state(p_plan text, p_expires timestamptz)
 RETURNS boolean
 LANGUAGE sql
-IMMUTABLE
+STABLE  -- reads now(): never IMMUTABLE, or the planner may fold a stale answer
+SET search_path = public, pg_temp
 AS $$
   SELECT p_plan IN ('pro', 'business') AND (p_expires IS NULL OR p_expires > now());
 $$;
@@ -343,11 +344,11 @@ BEGIN
      AND NEW.plan_expires_at IS DISTINCT FROM OLD.plan_expires_at THEN
     PERFORM public.digicon_notify(NEW.id, 'billing.activated', 'billing',
       jsonb_build_object('plan', NEW.plan, 'expires_at', NEW.plan_expires_at),
-      '/billing', 'activated:' || to_char(NEW.plan_expires_at, 'YYYYMMDDHH24MISS'));
+      '/billing', 'activated:' || to_char(NEW.plan_expires_at AT TIME ZONE 'Asia/Manila', 'YYYYMMDDHH24MISS'));
     IF NOT v_was_paid THEN
       PERFORM public.digicon_notify_admins('admin.paid',
         jsonb_build_object('name', v_name, 'plan', NEW.plan, 'user_id', NEW.id),
-        '/admin', 'paid:' || NEW.id || ':' || to_char(NEW.plan_expires_at, 'YYYYMMDD'), NEW.id);
+        '/admin', 'paid:' || NEW.id || ':' || to_char(NEW.plan_expires_at AT TIME ZONE 'Asia/Manila', 'YYYYMMDD'), NEW.id);
     END IF;
   END IF;
   RETURN NULL;
@@ -490,7 +491,7 @@ BEGIN
            'days', greatest(1, ceil(extract(epoch FROM r.plan_expires_at - now()) / 86400)::int)),
          '/billing',
          CASE WHEN r.plan_expires_at <= now() + interval '1 day' THEN 'expiring1:' ELSE 'expiring7:' END
-           || to_char(r.plan_expires_at, 'YYYYMMDD')) IS NOT NULL THEN
+           || to_char(r.plan_expires_at AT TIME ZONE 'Asia/Manila', 'YYYYMMDD')) IS NOT NULL THEN
       v_expire := v_expire + 1;
     END IF;
   END LOOP;
@@ -503,7 +504,7 @@ BEGIN
   LOOP
     IF public.digicon_notify(r.id, 'billing.expired', 'billing',
          jsonb_build_object('plan', r.plan, 'expires_at', r.plan_expires_at),
-         '/billing', 'expired:' || to_char(r.plan_expires_at, 'YYYYMMDD')) IS NOT NULL THEN
+         '/billing', 'expired:' || to_char(r.plan_expires_at AT TIME ZONE 'Asia/Manila', 'YYYYMMDD')) IS NOT NULL THEN
       v_ended := v_ended + 1;
     END IF;
   END LOOP;
