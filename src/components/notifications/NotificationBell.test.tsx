@@ -62,6 +62,31 @@ describe("NotificationBell", () => {
   });
 });
 
+describe("external links", () => {
+  it("an https announcement link opens in a new tab and still marks read", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    state.items = [row("x", { kind: "announcement", category: "announcements", title: "New guide", body: "Read it", link: "https://example.com/guide" })];
+    render(<MemoryRouter><NotificationBell testId="bell" /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId("bell"));
+    fireEvent.click(await screen.findByTestId("notification-x"));
+    expect(state.markRead).toHaveBeenCalledWith("x");
+    expect(open).toHaveBeenCalledWith("https://example.com/guide", "_blank", "noopener,noreferrer");
+    expect(navigate).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it("other schemes are ignored", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    state.items = [row("y", { link: "javascript:alert(1)" })];
+    render(<MemoryRouter><NotificationBell testId="bell" /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId("bell"));
+    fireEvent.click(await screen.findByTestId("notification-y"));
+    expect(open).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+});
+
 describe("Notifications page", () => {
   it("Unread filter hides read notifications", () => {
     render(<MemoryRouter><NotificationsPage /></MemoryRouter>);

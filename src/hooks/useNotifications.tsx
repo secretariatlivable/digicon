@@ -16,6 +16,7 @@ import {
   unreadCount,
 } from "@/lib/notifications";
 import { notificationText } from "@/lib/notificationText";
+import { openNotificationLink } from "@/lib/notificationLinks";
 import type { AppNotification } from "@/types";
 
 const LIST_KEY = ["notifications", "list"] as const;
@@ -169,5 +170,5 @@ export function useNotifications(): NotificationsValue {
 /** The provider wired to the router, so toast "View" actions navigate in-app. */
 export function NotificationsRoot({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
-  return <NotificationsProvider onOpen={(link) => { if (/^\/(?!\/)/.test(link)) navigate(link); }}>{children}</NotificationsProvider>;
+  return <NotificationsProvider onOpen={(link) => openNotificationLink(link, navigate)}>{children}</NotificationsProvider>;
 }

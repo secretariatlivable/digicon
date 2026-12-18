@@ -6,19 +6,20 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useI18n } from "@/lib/i18nContext";
+import { openNotificationLink } from "@/lib/notificationLinks";
 import { cn } from "@/lib/utils";
 import type { AppNotification } from "@/types";
 import { NotificationList } from "./NotificationList";
 
 const PREVIEW = 8;
 
-/** Marks a notification read and follows its link (same-site paths only). */
+/** Marks a notification read and follows its link (in-app path, or https in a new tab). */
 export function useOpenNotification() {
   const { markRead } = useNotifications();
   const navigate = useNavigate();
   return (n: AppNotification) => {
     void markRead(n.id);
-    if (n.link && /^\/(?!\/)/.test(n.link)) navigate(n.link);
+    if (n.link) openNotificationLink(n.link, navigate);
   };
 }
 
