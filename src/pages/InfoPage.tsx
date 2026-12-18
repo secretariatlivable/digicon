@@ -41,6 +41,7 @@ const TRACKER = {
 };
 
 // Define the current publication date for the policy set.
+const PRIVACY_POLICY_DATE = "December 18, 2026";
 const POLICY_DATE = "September 3, 2026";
 
 // Define the authoritative DigiCon policy content.
@@ -308,7 +309,8 @@ const CONTENT: Record<string, PolicyContent> = {
     title: "Privacy Policy",
     intro:
       "DigiCon handles professional identity, contact and relationship information. This policy explains what we process, why we process it, how we protect it and the choices available to you.",
-    updated: POLICY_DATE,
+    // Business card scanning added to sections 2 and 7.
+    updated: PRIVACY_POLICY_DATE,
     blocks: [
       {
         heading: "1. Scope",
@@ -322,6 +324,7 @@ const CONTENT: Record<string, PolicyContent> = {
         body: [
           "Depending on how you use DigiCon, we may process your name, professional role, company, biography, contact details, services, social links, booking links, account credentials or authentication identifiers, card content, contact-exchange information, relationship notes, follow-up information and other content you intentionally submit.",
           "If another person sends their contact information to you through a DigiCon exchange, that information becomes part of your private workspace and must be handled responsibly.",
+          "When you add a connection by scanning a QR code or photographing their business card, the details you confirm are saved to your private workspace. You are responsible for having a legitimate reason to keep them, as you would with a paper card.",
         ],
       },
       {
@@ -356,6 +359,7 @@ const CONTENT: Record<string, PolicyContent> = {
         heading: "7. Sharing and processors",
         body: [
           "We may share information with service providers that process information on our behalf, such as infrastructure, authentication, payment, email, security and support providers. We require appropriate safeguards and limit processing to legitimate service purposes.",
+          "Business card scanning: when you photograph a business card, DigiCon reduces the photo's size on your device and sends it to Anthropic, PBC, which provides the AI model that reads the printed text and returns the contact fields. DigiCon does not store the photo or write it to logs. Only the fields you review and save are kept, in your private workspace. Scanning QR codes is done on your device and does not use this provider.",
           "We may disclose information where required by law, valid legal process, security requirements, protection of rights, fraud prevention or an emergency involving a serious risk of harm.",
         ],
       },

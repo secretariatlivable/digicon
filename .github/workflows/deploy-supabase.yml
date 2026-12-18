@@ -1,7 +1,7 @@
 name: Deploy Supabase
 
 # Rolls the backend in this repo out to the live Supabase project:
-# database migrations, the Edge Function CORS secret, and every Edge Function.
+# database migrations, the Edge Function secrets, and every Edge Function.
 # Run it from GitHub: Actions → Deploy Supabase → Run workflow.
 # Setup and troubleshooting: docs/deploy-supabase.md
 on:
@@ -87,6 +87,37 @@ jobs:
         if: inputs.functions && env.APPLY == 'true'
         run: supabase secrets set "APP_ALLOWED_ORIGINS=$APP_ALLOWED_ORIGINS" --yes
 
+      # Card scanning (scan-business-card). Only values that are set are sent, so
+      # an empty GitHub secret never wipes a key already stored in Supabase.
+      # Values go through a 0600 temp file, never the command line.
+      - name: Set the card scanning secrets
+        id: scan_secrets
+        if: inputs.functions && env.APPLY == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CARD_SCAN_MODEL: ${{ vars.CARD_SCAN_MODEL }}
+          CARD_SCAN_LIMIT_FREE: ${{ vars.CARD_SCAN_LIMIT_FREE }}
+          CARD_SCAN_LIMIT_PAID: ${{ vars.CARD_SCAN_LIMIT_PAID }}
+        run: |
+          umask 077
+          envfile="$(mktemp)"
+          trap 'rm -f "$envfile"' EXIT
+          for name in ANTHROPIC_API_KEY CARD_SCAN_MODEL CARD_SCAN_LIMIT_FREE CARD_SCAN_LIMIT_PAID; do
+            value="${!name}"
+            if [ -n "$value" ]; then
+              printf '%s=%s\n' "$name" "$value" >> "$envfile"
+              echo "• $name: set"
+            else
+              echo "• $name: not set in GitHub, left as it is in Supabase"
+            fi
+          done
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::ANTHROPIC_API_KEY is not a repository secret. Card scanning stays off unless the key was set in Supabase another way; QR scanning and typing still work."
+          fi
+          if [ -s "$envfile" ]; then
+            supabase secrets set --env-file "$envfile" --yes
+          fi
+
       - name: Deploy Edge Functions
         id: functions
         if: inputs.functions && env.APPLY == 'true'
@@ -119,7 +150,7 @@ jobs:
               -H "Origin: $APP_ALLOWED_ORIGINS" \
               -H "Access-Control-Request-Method: POST" | tr -d '\r'
           }
-          for fn in apple-wallet-pass google-wallet-pass stripe-checkout stripe-payment-status; do
+          for fn in apple-wallet-pass google-wallet-pass stripe-checkout stripe-payment-status scan-business-card; do
             for attempt in 1 2; do
               headers=$(preflight "$fn")
               status=$(printf '%s\n' "$headers" | head -n1 | awk '{print $2}')

@@ -201,6 +201,19 @@ export function networkTotals(rows: ReadonlyArray<ValueInputs>, now: Date = new 
   return [...byCurrency.values()].sort((a, b) => b.potential - a.potential);
 }
 
+/**
+ * "₱150,000 + $2,000": a per-currency total, largest first. Falls back to a
+ * plain number (the old mixed-currency sum) when no breakdown is available.
+ */
+export function formatCurrencyTotals(byCurrency: Record<string, number> | undefined, fallback = 0): string {
+  const entries = Object.entries(byCurrency ?? {}).filter(([, v]) => Number.isFinite(v) && v > 0);
+  if (!entries.length) return byCurrency ? formatMoney(0, "PHP") : Math.round(fallback).toLocaleString();
+  return entries
+    .sort((a, b) => b[1] - a[1])
+    .map(([currency, total]) => formatMoney(total, currency))
+    .join(" + ");
+}
+
 /** "₱12,400" style money, compact above a million. */
 export function formatMoney(amount: number, currency: string): string {
   try {

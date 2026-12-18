@@ -12,7 +12,8 @@
  *
  * Decision record: docs/adr/0001-business-card-photo-reading.md
  *
- * Secrets: ANTHROPIC_API_KEY (+ SUPABASE_*). Optional: CARD_SCAN_MODEL.
+ * Secrets: ANTHROPIC_API_KEY (+ SUPABASE_*). Optional: CARD_SCAN_MODEL,
+ * CARD_SCAN_LIMIT_FREE, CARD_SCAN_LIMIT_PAID (scans per month; 0 turns a tier off).
  */
 
 import { adminClient, browserHandler, HttpError, required, requireUser } from "../_shared/supabaseClients.ts";
@@ -58,7 +59,10 @@ Deno.serve(
       const admin = adminClient();
       const { data: paid, error: planError } = await admin.rpc("digicon_is_paid", { p_user_id: user.id });
       if (planError) throw planError;
-      const limit = monthlyLimit(paid === true);
+      const limit = monthlyLimit(paid === true, {
+        free: Deno.env.get("CARD_SCAN_LIMIT_FREE"),
+        paid: Deno.env.get("CARD_SCAN_LIMIT_PAID"),
+      });
 
       const { count, error: countError } = await admin
         .from("card_scans")
@@ -67,6 +71,15 @@ Deno.serve(
         .gte("created_at", manilaMonthStart());
       if (countError) throw countError;
       const used = count ?? 0;
+      if (limit === 0) {
+        throw new HttpError(
+          402,
+          paid === true
+            ? "Card scanning is paused. Scan QR codes or type details in."
+            : "Card scanning is part of DigiCon Pro. Scan QR codes for free, or type details in.",
+          { remaining: 0 },
+        );
+      }
       if (used >= limit) {
         throw new HttpError(
           402,

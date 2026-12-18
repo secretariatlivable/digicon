@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+// The worked examples below (0.778 scanned, 0.591 typed, recency halving) are
+// also asserted against the SQL port in supabase/tests/05_relationship_strength.sql.
 import {
   AUTHORITY_WEIGHT,
   STAGE_PROBABILITY,
   explainStrength,
+  formatCurrencyTotals,
   medianOpportunityValue,
   networkTotals,
   relationshipValue,
@@ -130,5 +133,20 @@ describe("network helpers", () => {
     );
     expect(totals.map((t) => t.currency).sort()).toEqual(["PHP", "USD"]);
     expect(totals.every((t) => t.potential >= t.face)).toBe(true);
+  });
+});
+
+describe("formatCurrencyTotals", () => {
+  it("lists each currency, largest first, without converting", () => {
+    const text = formatCurrencyTotals({ USD: 2000, PHP: 150000, EUR: 0 });
+    expect(text.startsWith("₱150,000")).toBe(true);
+    expect(text).toContain(" + ");
+    expect(text).toContain("2,000");
+    expect(text).not.toContain("€");
+  });
+
+  it("falls back to the old plain sum when the server sends no breakdown", () => {
+    expect(formatCurrencyTotals(undefined, 1234.4)).toBe("1,234");
+    expect(formatCurrencyTotals({}, 99)).toBe("₱0");
   });
 });

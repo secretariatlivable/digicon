@@ -20,6 +20,7 @@ import {
 } from "@/components/kit";
 import { apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatCurrencyTotals } from "@/lib/relationshipValue";
 import type { Analytics as AnalyticsData } from "@/types";
 
 export default function Analytics() {
@@ -58,7 +59,7 @@ export default function Analytics() {
             <MetricCard label="Total connections" value={a.summary.connections} hint={`${a.summary.new_connections_30d} new in 30 days`} testId="analytics-metric-connections" />
             <MetricCard label="Active relationships" value={a.summary.active_relationships} tone="cyan" hint={`${a.summary.dormant_relationships} going quiet`} testId="analytics-metric-active" />
             <MetricCard label="Follow-up completion" value={`${a.completion_rate}%`} tone={a.completion_rate >= 70 ? "cyan" : "blue"} hint={`${a.summary.followups_completed} completed`} testId="analytics-metric-completion" />
-            <MetricCard label="Connection → opportunity" value={`${a.conversion_rate}%`} tone="gold" hint={`$${a.summary.opportunity_value.toLocaleString()} in play`} testId="analytics-metric-conversion" />
+            <MetricCard label="Connection → opportunity" value={`${a.conversion_rate}%`} tone="gold" hint={`${formatCurrencyTotals(a.summary.opportunity_value_by_currency, a.summary.opportunity_value)} in play`} testId="analytics-metric-conversion" />
           </div>
 
           <section className="glass rounded-xl p-5" aria-label="Insights">

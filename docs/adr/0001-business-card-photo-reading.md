@@ -60,6 +60,6 @@ The deciding factor is labelled output. Option A's text would still need a label
 
 1. [x] `scan-business-card` Edge Function with quota (`card_scans` table) and forced-tool structured output.
 2. [x] Client downscaling and a disclosure line on the Scan card tab.
-3. [ ] Set `ANTHROPIC_API_KEY` in Supabase secrets (`supabase secrets set ANTHROPIC_API_KEY=…`).
-4. [ ] Update the privacy notice to name the AI processor.
-5. [ ] Confirm the quota numbers (placeholder: 10 per month free, 300 paid).
+3. [ ] Add `ANTHROPIC_API_KEY` as a GitHub repository secret, then run **Deploy Supabase**. The workflow now copies it to the function (`docs/deploy-supabase.md`).
+4. [x] Privacy Policy names the AI processor (sections 2 and 7, updated December 18, 2026).
+5. [ ] Confirm the quota. Defaults stay 10 free and 300 paid a month, now changeable without code through the `CARD_SCAN_LIMIT_FREE` / `CARD_SCAN_LIMIT_PAID` GitHub variables (`0` makes a tier scan-free).

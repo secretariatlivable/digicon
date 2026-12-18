@@ -6,8 +6,13 @@
  * Decision record: docs/adr/0001-business-card-photo-reading.md
  */
 
-/** Scans per calendar month (Asia/Manila). Placeholders until real cost data exists. */
+/**
+ * Default scans per calendar month (Asia/Manila). Override without a code change
+ * with the CARD_SCAN_LIMIT_FREE / CARD_SCAN_LIMIT_PAID function secrets.
+ */
 export const MONTHLY_SCAN_LIMIT = { free: 10, paid: 300 } as const;
+/** Upper bound for a configured limit, so a typo can't open an unbounded bill. */
+export const MAX_CONFIGURED_LIMIT = 10_000;
 
 export const DEFAULT_CARD_SCAN_MODEL = "claude-haiku-5-5";
 export const ALLOWED_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -60,8 +65,20 @@ export function manilaMonthStart(now: Date = new Date()): string {
   return new Date(startUtc).toISOString();
 }
 
-export function monthlyLimit(paid: boolean): number {
-  return paid ? MONTHLY_SCAN_LIMIT.paid : MONTHLY_SCAN_LIMIT.free;
+/** A configured limit: a whole number 0–MAX_CONFIGURED_LIMIT, else the default. 0 turns scanning off for that tier. */
+export function parseLimit(raw: string | undefined | null, fallback: number): number {
+  const text = (raw ?? "").trim();
+  if (!/^\d+$/.test(text)) return fallback;
+  return Math.min(Number(text), MAX_CONFIGURED_LIMIT);
+}
+
+export function monthlyLimit(
+  paid: boolean,
+  config: { free?: string | null; paid?: string | null } = {},
+): number {
+  return paid
+    ? parseLimit(config.paid, MONTHLY_SCAN_LIMIT.paid)
+    : parseLimit(config.free, MONTHLY_SCAN_LIMIT.free);
 }
 
 const INSTRUCTIONS = [

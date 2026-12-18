@@ -6,6 +6,7 @@ import {
   extractFields,
   manilaMonthStart,
   monthlyLimit,
+  parseLimit,
   validateImage,
 } from "../../supabase/functions/_shared/cardScan";
 
@@ -35,6 +36,16 @@ describe("quota", () => {
   it("gives paid plans the larger limit", () => {
     expect(monthlyLimit(false)).toBe(MONTHLY_SCAN_LIMIT.free);
     expect(monthlyLimit(true)).toBe(MONTHLY_SCAN_LIMIT.paid);
+  });
+
+  it("takes limits from configuration, ignoring junk and capping typos", () => {
+    expect(monthlyLimit(false, { free: "25" })).toBe(25);
+    expect(monthlyLimit(true, { paid: " 1000 " })).toBe(1000);
+    expect(monthlyLimit(false, { free: "0" })).toBe(0);
+    expect(parseLimit("ten", 10)).toBe(10);
+    expect(parseLimit("-5", 10)).toBe(10);
+    expect(parseLimit("", 10)).toBe(10);
+    expect(parseLimit("999999999", 10)).toBe(10_000);
   });
 });
 
