@@ -67,5 +67,6 @@ describe("translated surfaces", () => {
     expect(out).toContain("Profile at settings");
     expect(out).toContain("Buong pangalan");
     expect(out).toContain("Ano ang pampubliko, ano ang pribado");
+    expect(out).toContain("I-save ang profile");
   });
 });

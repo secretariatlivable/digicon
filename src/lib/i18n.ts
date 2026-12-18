@@ -443,6 +443,8 @@ const en = {
   "st.privacyTitle": "What's public, what's private",
   "st.privacyBody": "Your published card shows only your identity details. Relationship notes, follow-ups, opportunity values and interaction history are never exposed through a public card URL.",
   "st.cardVisibility": "Manage card visibility",
+  "st.save": "Save profile",
+  "st.saving": "Saving…",
 } satisfies Record<string, string>;
 
 export type TranslationKey = keyof typeof en;
@@ -888,6 +890,8 @@ const fil: Record<TranslationKey, string> = {
   "st.privacyTitle": "Ano ang pampubliko, ano ang pribado",
   "st.privacyBody": "Ang na-publish mong card ay nagpapakita lang ng iyong mga detalye ng pagkakakilanlan. Hindi kailanman lalabas sa pampublikong card URL ang mga tala sa relasyon, follow-up, halaga ng oportunidad at kasaysayan ng interaksyon.",
   "st.cardVisibility": "Pamahalaan ang visibility ng card",
+  "st.save": "I-save ang profile",
+  "st.saving": "Sine-save…",
 };
 
 const translations: Record<Language, Record<TranslationKey, string>> = { en, fil };

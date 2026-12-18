@@ -178,7 +178,7 @@ export default function Settings() {
         </fieldset>
 
         <Button onClick={() => save.mutate()} disabled={save.isPending} data-testid="settings-save">
-          {save.isPending ? "Saving…" : "Save profile"}
+          {save.isPending ? t("st.saving") : t("st.save")}
         </Button>
       </section>
 
