@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Filter, Plus, Search, Users } from "lucide-react";
-import { toast } from "sonner";
 import {
   Avatar,
   EmptyState,
@@ -12,179 +11,16 @@ import {
   SectionHeading,
   StatusBadge,
 } from "@/components/kit";
+import { AddConnectionDialog } from "@/components/contacts/AddConnectionDialog";
+import { RelationshipValueSummary, valueInputsOf } from "@/components/contacts/RelationshipValue";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { apiGet, apiPost } from "@/lib/api";
-import { RELATIONSHIP_STATUSES, type Relationship, type RelationshipInput } from "@/types";
+import { apiGet } from "@/lib/api";
+import { formatMoney, medianOpportunityValue, networkTotals, relationshipValue } from "@/lib/relationshipValue";
+import { RELATIONSHIP_STATUSES, type Relationship } from "@/types";
 
-const EMPTY_CONTACT: RelationshipInput = {
-  name: "",
-  company: "",
-  position: "",
-  email: "",
-  phone: "",
-  website: "",
-  avatar_url: "",
-  met_at: "",
-  event: "",
-  date_met: new Date().toISOString().slice(0, 10),
-  category: "Contact",
-  tags: [],
-  interest: "",
-  status: "New",
-  notes: "",
-  opportunity_value: 0,
-  health: 70,
-};
-
-export function AddContactDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-}) {
-  const qc = useQueryClient();
-  const [form, setForm] = useState<RelationshipInput>(EMPTY_CONTACT);
-  const [tagsText, setTagsText] = useState("");
-
-  const set = <K extends keyof RelationshipInput>(key: K, value: RelationshipInput[K]) =>
-    setForm((f) => ({ ...f, [key]: value }));
-
-  const create = useMutation({
-    mutationFn: () =>
-      apiPost<Relationship>("/relationships", {
-        ...form,
-        event: form.event || form.met_at,
-        tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean),
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["relationships"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-      toast.success("Connection captured");
-      setForm(EMPTY_CONTACT);
-      setTagsText("");
-      onOpenChange(false);
-    },
-    onError: () => toast.error("Couldn't save this connection."),
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass max-h-[88vh] max-w-lg overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-heading">Capture a connection</DialogTitle>
-        </DialogHeader>
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (form.name.trim().length < 1) {
-              toast.error("A name is required.");
-              return;
-            }
-            create.mutate();
-          }}
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="rl-name">Name</Label>
-            <Input id="rl-name" value={form.name} onChange={(e) => set("name", e.target.value)} data-testid="contact-form-name" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="rl-position">Position</Label>
-              <Input id="rl-position" value={form.position} onChange={(e) => set("position", e.target.value)} data-testid="contact-form-position" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="rl-company">Company</Label>
-              <Input id="rl-company" value={form.company} onChange={(e) => set("company", e.target.value)} data-testid="contact-form-company" />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="rl-email">Email</Label>
-              <Input id="rl-email" value={form.email} onChange={(e) => set("email", e.target.value)} data-testid="contact-form-email" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="rl-phone">Phone</Label>
-              <Input id="rl-phone" value={form.phone} onChange={(e) => set("phone", e.target.value)} data-testid="contact-form-phone" />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="rl-met">Where you met / event</Label>
-            <Input
-              id="rl-met"
-              value={form.met_at}
-              onChange={(e) => set("met_at", e.target.value)}
-              placeholder="Startup Expo 2026, Manila"
-              data-testid="contact-form-met-at"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="rl-status">Relationship status</Label>
-              <Select value={form.status} onValueChange={(value: string) => set("status", value)}>
-                <SelectTrigger id="rl-status" data-testid="contact-form-status">
-                  <SelectValue>{(v) => (v as string) || "New"}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {RELATIONSHIP_STATUSES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="rl-value">Opportunity value (USD)</Label>
-              <Input
-                id="rl-value"
-                type="number"
-                min={0}
-                value={form.opportunity_value}
-                onChange={(e) => set("opportunity_value", Number(e.target.value) || 0)}
-                data-testid="contact-form-value"
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="rl-interest">Interest / shared purpose</Label>
-            <Input
-              id="rl-interest"
-              value={form.interest}
-              onChange={(e) => set("interest", e.target.value)}
-              placeholder="Partnership"
-              data-testid="contact-form-interest"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="rl-tags">Tags (comma separated)</Label>
-            <Input id="rl-tags" value={tagsText} onChange={(e) => setTagsText(e.target.value)} data-testid="contact-form-tags" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="rl-notes">Conversation notes</Label>
-            <Textarea
-              id="rl-notes"
-              rows={3}
-              value={form.notes}
-              onChange={(e) => set("notes", e.target.value)}
-              placeholder="What you discussed and what they need."
-              data-testid="contact-form-notes"
-            />
-          </div>
-          <Button type="submit" className="w-full" disabled={create.isPending} data-testid="contact-form-submit">
-            {create.isPending ? "Saving…" : "Save connection"}
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export default function Contacts() {
   const [params, setParams] = useSearchParams();
@@ -214,6 +50,14 @@ export default function Contacts() {
       ),
   });
 
+  const rows = useMemo(() => list.data ?? [], [list.data]);
+  const totals = useMemo(() => networkTotals(rows.map(valueInputsOf)), [rows]);
+  const medians = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of rows) if (!m.has(r.currency)) m.set(r.currency, medianOpportunityValue(rows, r.currency));
+    return m;
+  }, [rows]);
+
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <SectionHeading
@@ -222,7 +66,7 @@ export default function Contacts() {
         action={
           <Button size="sm" onClick={() => setOpen(true)} data-testid="contacts-add-button">
             <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Add contact
+            Add connection
           </Button>
         }
         testId="contacts-heading"
@@ -261,6 +105,25 @@ export default function Contacts() {
         </div>
       </div>
 
+      {totals.length > 0 && (
+        <section className="glass flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl p-4" aria-label="Network value" data-testid="network-value">
+          {totals.map((t) => (
+            <div key={t.currency} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <p className="label-caps">{totals.length > 1 ? `Network value · ${t.currency}` : "Network value"}</p>
+              <p className="dense text-sm">
+                Face <span className="font-heading font-semibold">{formatMoney(t.face, t.currency)}</span>
+              </p>
+              <p className="dense text-sm">
+                Potential <span className="font-heading font-semibold text-sky">{formatMoney(t.potential, t.currency)}</span>
+              </p>
+            </div>
+          ))}
+          <p className="dense basis-full text-xs text-muted-foreground">
+            Face value is what these relationships are worth today, adjusted for stage and strength. Potential is what they could become if you keep them warm.
+          </p>
+        </section>
+      )}
+
       {list.isLoading && <LoadingState testId="contacts-loading" />}
       {list.isError && <ErrorState testId="contacts-error" />}
       {list.data?.length === 0 && (
@@ -282,7 +145,7 @@ export default function Contacts() {
       )}
 
       <ul className="grid gap-3 md:grid-cols-2" data-testid="contacts-list">
-        {list.data?.map((r) => (
+        {rows.map((r) => (
           <li key={r.id}>
             <Link
               to={`/contacts/${r.id}`}
@@ -322,8 +185,17 @@ export default function Contacts() {
                       ))}
                     </div>
                   )}
-                  <div className="mt-3">
-                    <HealthBar value={r.health} testId={`contact-health-${r.id}`} />
+                  <div className="mt-3 space-y-1.5">
+                    <HealthBar
+                      value={relationshipValue(valueInputsOf(r), { medianValue: medians.get(r.currency) }).health}
+                      testId={`contact-health-${r.id}`}
+                    />
+                    <RelationshipValueSummary
+                      input={valueInputsOf(r)}
+                      medianValue={medians.get(r.currency)}
+                      compact
+                      testId={`contact-value-${r.id}`}
+                    />
                   </div>
                 </div>
               </div>
@@ -332,7 +204,7 @@ export default function Contacts() {
         ))}
       </ul>
 
-      <AddContactDialog open={open} onOpenChange={setOpen} />
+      <AddConnectionDialog open={open} onOpenChange={setOpen} />
     </div>
   );
 }

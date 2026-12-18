@@ -1,10 +1,13 @@
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { valueInputsOf } from "@/components/contacts/RelationshipValue";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
+import { relationshipValue } from "@/lib/relationshipValue";
 import type { FollowUp, Interaction, Relationship, RelationshipInput } from "@/types";
 
 export type NewFollowUp = { title: string; kind: string; due_date: string };
+export type NewInteraction = { kind: string; summary: string };
 
 /** All data access + mutations for one relationship, so the page stays presentational. */
 export function useContactDetail(relId: string) {
@@ -34,7 +37,12 @@ export function useContactDetail(relId: string) {
   };
 
   const save = useMutation({
-    mutationFn: (form: RelationshipInput) => apiPut<Relationship>(`/relationships/${relId}`, form),
+    mutationFn: (form: RelationshipInput) => {
+      // Stored health is a snapshot of the computed Strength (src/lib/relationshipValue.ts).
+      const rel = relationship.data;
+      const health = rel ? relationshipValue(valueInputsOf({ ...rel, ...form })).health : form.health;
+      return apiPut<Relationship>(`/relationships/${relId}`, { ...form, health });
+    },
     onSuccess: () => {
       invalidate();
       toast.success("Relationship updated");
@@ -43,8 +51,8 @@ export function useContactDetail(relId: string) {
   });
 
   const addInteraction = useMutation({
-    mutationFn: (summary: string) =>
-      apiPost<Interaction>(`/relationships/${relId}/interactions`, { kind: "Note", summary }),
+    mutationFn: ({ kind, summary }: NewInteraction) =>
+      apiPost<Interaction>(`/relationships/${relId}/interactions`, { kind, summary }),
     onSuccess: () => {
       invalidate();
       toast.success("Interaction logged");
@@ -108,6 +116,8 @@ export function toEditableForm(rel: Relationship): RelationshipInput {
     last_interaction: _last,
     next_action: _next,
     next_action_due: _due,
+    interactions_90d: _n,
+    two_way_90d: _twoWay,
     ...editable
   } = rel;
   return editable;

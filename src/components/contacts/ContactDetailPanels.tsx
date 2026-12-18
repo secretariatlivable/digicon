@@ -6,9 +6,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { RelationshipValueSummary, valueInputsOf } from "@/components/contacts/RelationshipValue";
 import type { NewFollowUp } from "@/hooks/useContactDetail";
+import { DECISION_ROLES, formatMoney, relationshipValue, STAGE_PROBABILITY } from "@/lib/relationshipValue";
 import {
+  CURRENCIES,
+  INTERACTION_KINDS,
   RELATIONSHIP_STATUSES,
+  RELATIONSHIP_TYPES,
   type FollowUp,
   type Interaction,
   type Relationship,
@@ -34,7 +39,7 @@ export function DetailHeader({ rel, onDelete }: { rel: Relationship; onDelete: (
             <StatusBadge status={rel.status} testId="detail-status" />
             {rel.opportunity_value > 0 && (
               <span className="dense metal-edge rounded-full px-2.5 py-0.5 text-xs text-gold" data-testid="detail-opportunity">
-                ${rel.opportunity_value.toLocaleString()} opportunity
+                {formatMoney(rel.opportunity_value, rel.currency)} opportunity
               </span>
             )}
             {rel.tags.map((t) => (
@@ -65,10 +70,11 @@ export function DetailHeader({ rel, onDelete }: { rel: Relationship; onDelete: (
           </p>
         </div>
         <div>
-          <p className="label-caps">Relationship health</p>
-          <HealthBar value={rel.health} testId="detail-health" />
+          <p className="label-caps">Strength</p>
+          <HealthBar value={relationshipValue(valueInputsOf(rel)).health} testId="detail-health" />
         </div>
       </div>
+      <RelationshipValueSummary input={valueInputsOf(rel)} className="mt-4 border-t border-border/60 pt-4" testId="detail-value" />
     </header>
   );
 }
@@ -79,10 +85,11 @@ export function ContextPanel({
   isLogging,
 }: {
   rel: Relationship;
-  onLogInteraction: (summary: string) => void;
+  onLogInteraction: (kind: string, summary: string) => void;
   isLogging: boolean;
 }) {
   const [note, setNote] = useState("");
+  const [kind, setKind] = useState<string>("Note");
   const infoRows = [
     { label: "Email", value: rel.email || "—", testId: "detail-email" },
     { label: "Phone", value: rel.phone || "—", testId: "detail-phone" },
@@ -124,6 +131,18 @@ export function ContextPanel({
       <section className="glass rounded-xl p-5">
         <SectionHeading eyebrow="Log" title="Add an interaction" />
         <div className="flex flex-col gap-2 sm:flex-row">
+          <Select value={kind} onValueChange={(value: string) => setKind(value)}>
+            <SelectTrigger className="sm:w-44" aria-label="Interaction type" data-testid="detail-note-kind">
+              <SelectValue>{(v) => v as string}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {INTERACTION_KINDS.map((k) => (
+                <SelectItem key={k} value={k}>
+                  {k}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Textarea
             rows={2}
             value={note}
@@ -134,7 +153,7 @@ export function ContextPanel({
           />
           <Button
             onClick={() => {
-              onLogInteraction(note);
+              onLogInteraction(kind, note);
               setNote("");
             }}
             disabled={note.trim().length === 0 || isLogging}
@@ -304,31 +323,80 @@ export function EditPanel({
         <div className="space-y-1.5">
           <Label htmlFor="ed-status">Status</Label>
           <Select value={form.status} onValueChange={(value: string) => set("status", value)}>
-            <SelectTrigger id="ed-status" data-testid="edit-status">
+            <SelectTrigger id="ed-status" className="w-full" data-testid="edit-status">
               <SelectValue>{(v) => (v as string) || "New"}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {RELATIONSHIP_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
-                  {s}
+                  {s} · {Math.round((STAGE_PROBABILITY[s] ?? 0) * 100)}%
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="ed-health">Relationship health ({form.health}%)</Label>
-          <Input
-            id="ed-health"
-            type="range"
-            min={0}
-            max={100}
-            value={form.health}
-            onChange={(e) => set("health", Number(e.target.value))}
-            data-testid="edit-health"
-          />
+          <Label htmlFor="ed-type">Relationship type</Label>
+          <Select value={form.category} onValueChange={(value: string) => set("category", value)}>
+            <SelectTrigger id="ed-type" className="w-full" data-testid="edit-type">
+              <SelectValue>{(v) => (v as string) || "Contact"}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {[...new Set([...RELATIONSHIP_TYPES, form.category].filter(Boolean))].map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ed-role">Their role</Label>
+          <Select value={form.decision_role || "unknown"} onValueChange={(value: string) => set("decision_role", value === "unknown" ? "" : value)}>
+            <SelectTrigger id="ed-role" className="w-full" data-testid="edit-role">
+              <SelectValue>{(v) => ((v as string) === "unknown" ? "Not sure yet" : (v as string))}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unknown">Not sure yet</SelectItem>
+              {DECISION_ROLES.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {r}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ed-value">Opportunity value</Label>
+          <div className="flex gap-1.5">
+            <Select value={form.currency} onValueChange={(value: string) => set("currency", value)}>
+              <SelectTrigger className="w-[5.5rem]" aria-label="Currency" data-testid="edit-currency">
+                <SelectValue>{(v) => v as string}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {CURRENCIES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              id="ed-value"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              value={form.opportunity_value || ""}
+              placeholder="0"
+              onChange={(e) => set("opportunity_value", Math.max(0, Number(e.target.value) || 0))}
+              data-testid="edit-value"
+            />
+          </div>
         </div>
       </div>
+      <p className="dense text-xs text-muted-foreground">
+        Strength is worked out for you from how recently and how often you've been in touch, whether it's two-way, and how complete this record is.
+      </p>
       <div className="space-y-1.5">
         <Label htmlFor="ed-notes">Notes</Label>
         <Textarea id="ed-notes" rows={4} value={form.notes} onChange={(e) => set("notes", e.target.value)} data-testid="edit-notes" />

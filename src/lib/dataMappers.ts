@@ -341,7 +341,8 @@ export function cardRowFromInput(input: CardInput): Omit<CardRow, "id" | "slug" 
 
 const RELATIONSHIP_INPUT_KEYS: (keyof RelationshipInput)[] = [
   "name", "company", "position", "email", "phone", "website", "avatar_url", "met_at", "event",
-  "date_met", "category", "tags", "interest", "status", "notes", "opportunity_value", "health",
+  "date_met", "category", "tags", "interest", "status", "notes", "opportunity_value", "currency",
+  "decision_role", "health",
 ];
 
 /** The writable columns of a relationship, nothing else (no user_id, no source). */
@@ -359,6 +360,8 @@ type RelationshipRow = RelationshipInput & {
   last_interaction: string | null;
   next_action?: string | null;
   next_action_due?: string | null;
+  interactions_90d?: number | null;
+  two_way_90d?: number | null;
 };
 
 export function relationshipFromRow(row: RelationshipRow): Relationship {
@@ -380,11 +383,15 @@ export function relationshipFromRow(row: RelationshipRow): Relationship {
     status: row.status ?? "New",
     notes: row.notes ?? "",
     opportunity_value: Number(row.opportunity_value ?? 0),
+    currency: row.currency || "PHP",
+    decision_role: row.decision_role ?? "",
     health: row.health ?? 70,
     source: row.source ?? "manual",
     last_interaction: row.last_interaction ?? null,
     next_action: row.next_action ?? null,
     next_action_due: row.next_action_due ?? null,
+    interactions_90d: Number(row.interactions_90d ?? 0),
+    two_way_90d: Number(row.two_way_90d ?? 0),
   };
 }
 
