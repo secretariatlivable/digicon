@@ -17,7 +17,10 @@ import { AdminAnnouncements } from "./Announcements";
 const wrap = () => render(<QueryClientProvider client={new QueryClient()}><AdminAnnouncements /></QueryClientProvider>);
 
 afterEach(cleanup);
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.confirm = vi.fn(() => true);
+});
 
 describe("AdminAnnouncements", () => {
   it("the send button stays disabled until there is a title", () => {
@@ -50,5 +53,16 @@ describe("AdminAnnouncements", () => {
     wrap();
     fireEvent.click(screen.getByTestId("announce-run-daily"));
     await waitFor(() => expect(lib.runDailyNotifications).toHaveBeenCalled());
+  });
+
+  it("asks before sending, names the audience, and sends nothing if cancelled", async () => {
+    const confirm = vi.fn(() => false);
+    window.confirm = confirm;
+    wrap();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Maintenance tonight" } });
+    fireEvent.click(screen.getByTestId("announce-send"));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("everyone"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lib.announce).not.toHaveBeenCalled();
   });
 });

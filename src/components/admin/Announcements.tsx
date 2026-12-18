@@ -60,7 +60,10 @@ export function AdminAnnouncements() {
         className="glass space-y-4 rounded-xl p-5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (canSend) send.mutate();
+          if (!canSend) return;
+          // A sent announcement can't be recalled: confirm who gets it.
+          const who = audience === "all" ? "everyone" : audience === "paid" ? "everyone on a paid plan" : "everyone on the Free plan";
+          if (window.confirm(`Send “${title.trim()}” to ${who}? This can't be undone.`)) send.mutate();
         }}
       >
         <div className="flex items-center gap-2">
