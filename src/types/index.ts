@@ -87,8 +87,15 @@ export interface RelationshipInput {
   status: string;
   notes: string;
   opportunity_value: number;
+  /** ISO 4217 code for opportunity_value (default PHP). */
+  currency: string;
+  /** "Their role": "", Decision-maker, Influencer, Gatekeeper or Peer. */
+  decision_role: string;
   health: number;
 }
+
+/** How a connection was captured. Only the server can set `public_card`. */
+export type CaptureSource = "manual" | "public_card" | "qr_scan" | "card_scan";
 
 export interface Relationship extends RelationshipInput {
   id: string;
@@ -96,6 +103,10 @@ export interface Relationship extends RelationshipInput {
   last_interaction: string | null;
   next_action: string | null;
   next_action_due: string | null;
+  /** Interactions logged in the last 90 days (feeds Strength). */
+  interactions_90d: number;
+  /** Of those, two-way ones: Call, Meeting, Reply received, Met in person. */
+  two_way_90d: number;
 }
 
 export interface Interaction {
@@ -268,6 +279,37 @@ export const RELATIONSHIP_STATUSES = [
   "Opportunity",
   "Dormant",
 ] as const;
+
+/** "Relationship type", stored in relationships.category. */
+export const RELATIONSHIP_TYPES = [
+  "Client",
+  "Prospect client",
+  "Partner",
+  "Investor",
+  "Mentor",
+  "Talent",
+  "Supplier",
+  "Peer",
+  "Contact",
+] as const;
+
+/** One-tap answers for "Interest / shared purpose". */
+export const INTEREST_OPTIONS = [
+  "Partnership",
+  "Buying from me",
+  "Selling to me",
+  "Hiring",
+  "Job seeking",
+  "Investment",
+  "Mentorship",
+  "Referral",
+  "Collaboration",
+] as const;
+
+export const CURRENCIES = ["PHP", "USD", "SGD", "MYR", "IDR", "THB", "VND", "JPY", "EUR"] as const;
+
+/** Kinds a person can log. Call, Meeting and Reply received count as two-way. */
+export const INTERACTION_KINDS = ["Note", "Call", "Meeting", "Message sent", "Reply received"] as const;
 
 export const PIPELINE_STAGES = [
   "New",

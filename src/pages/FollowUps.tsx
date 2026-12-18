@@ -10,7 +10,7 @@ import { apiDelete, apiGet, apiPatch } from "@/lib/api";
 import type { FollowUp } from "@/types";
 import type { TranslationKey } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18nContext";
-import { AddContactDialog } from "@/pages/Contacts";
+import { AddConnectionDialog } from "@/components/contacts/AddConnectionDialog";
 
 const FILTERS: { id: string; labelKey: TranslationKey }[] = [
   { id: "open", labelKey: "fu.filter.open" },
@@ -134,7 +134,7 @@ export default function FollowUps() {
         ))}
       </ul>
 
-      <AddContactDialog open={addOpen} onOpenChange={setAddOpen} />
+      <AddConnectionDialog open={addOpen} onOpenChange={setAddOpen} />
     </div>
   );
 }

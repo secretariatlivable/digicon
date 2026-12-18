@@ -69,7 +69,7 @@ export default function ContactDetail() {
         <TabsContent value="context" className="pt-4">
           <ContextPanel
             rel={rel}
-            onLogInteraction={(summary) => addInteraction.mutate(summary)}
+            onLogInteraction={(kind, summary) => addInteraction.mutate({ kind, summary })}
             isLogging={addInteraction.isPending}
           />
         </TabsContent>

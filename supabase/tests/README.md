@@ -32,6 +32,8 @@ them as the role in question and assert the outcome.
 |---|---|
 | `00_supabase_stubs.sql` | Recreates the Supabase platform surface (`auth.users`, `auth.uid()`, storage tables, the `anon`/`authenticated`/`service_role` roles). **Never applied to a real project** — those objects exist there already. |
 | `01_rls_and_entitlements.sql` | 41 behavioural assertions. |
+| `04_scan_capture.sql` | Scan sources, "Their role" and currency checks, interaction counts for Strength, and the `card_scans` quota ledger. |
+| `05_notifications.sql` | Notification inbox RLS, the triggers that create notifications, the daily job (digests, nudges, expiry, retention, no re-sending after delete, time zones), announcements, and deleting a contact's notifications with the contact. |
 | `run.sh` | Applies stubs → migrations → migrations again (idempotency) → assertions. |
 
 ## What is covered

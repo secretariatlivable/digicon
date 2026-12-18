@@ -106,6 +106,9 @@ verify_jwt = true
 [functions.stripe-payment-status]
 verify_jwt = true
 
+[functions.scan-business-card]
+verify_jwt = true
+
 # The Stripe webhook is the one legitimate exception: Stripe cannot present a
 # Supabase JWT. Authenticity is established by verifying the Stripe-Signature
 # header against STRIPE_WEBHOOK_SECRET inside the handler, which is mandatory.

@@ -1,9 +1,9 @@
 /*
- * 04_notifications.sql — assertions for 20261218020000_notifications.sql:
+ * 05_notifications.sql — assertions for 20261218030000_notifications.sql:
  * the notification centre tables, the triggers that create notifications,
  * the daily job, announcements and preferences.
  *
- * Runs after 03. User 1 (owner) is on Pro with card 'aaaaaaaa…'; user 2 is free.
+ * Runs after 04. User 1 (owner) is on Pro with card 'aaaaaaaa…'; user 2 is free.
  * Earlier files made user 1 an admin; this file returns them to a regular owner
  * (admins never get expiry warnings) and adds user 6, a super admin.
  */
