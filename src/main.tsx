@@ -6,6 +6,7 @@ import { SpeedInsights } from "@vercel/speed-insights/react";
 import App from "./App.tsx";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18nContext";
+import { NotificationsRoot } from "@/hooks/useNotifications";
 import { A11yProvider } from "@/lib/a11y";
 // The one shared client: AuthProvider.signOut clears this same instance.
 import { queryClient } from "@/lib/queryClient";
@@ -69,7 +70,10 @@ createRoot(rootEl!).render(
           <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
             <AuthProvider>
               <I18nProvider>
-                <App />
+                {/* One live notification feed for the whole signed-in session. */}
+                <NotificationsRoot>
+                  <App />
+                </NotificationsRoot>
               </I18nProvider>
             </AuthProvider>
           </BrowserRouter>

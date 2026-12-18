@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { DigiConLogo } from "@/components/brand/DigiConLogo";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { Avatar, PremiumBadge } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -98,7 +99,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <div className="mx-auto flex w-full max-w-[1400px]">
         {/* Desktop sidebar */}
         <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border/70 bg-[#071227]/80 px-4 py-5 backdrop-blur-md lg:flex">
-          <DigiConLogo to="/dashboard" />
+          <div className="flex items-center justify-between gap-2">
+            <DigiConLogo to="/dashboard" />
+            <NotificationBell testId="notification-bell-desktop" />
+          </div>
           <nav className="mt-7 space-y-1" aria-label="Main navigation">
             {PRIMARY.map((item) => (
               <NavItem key={item.to} {...item} />
@@ -151,6 +155,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <DigiConLogo to="/dashboard" />
             <div className="flex items-center gap-2">
               {isPaid && <PremiumBadge />}
+              <NotificationBell testId="notification-bell-mobile" />
               <Sheet>
                 <SheetTrigger
                   render={
