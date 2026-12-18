@@ -684,7 +684,10 @@ AS $$
   SELECT (now() AT TIME ZONE 'Asia/Manila')::date;
 $$;
 
-CREATE OR REPLACE VIEW public.relationships_with_next_action
+-- Dropped first: r.* grows when later migrations add columns (20261218020000),
+-- and CREATE OR REPLACE cannot reshape a view, so a re-run would fail.
+DROP VIEW IF EXISTS public.relationships_with_next_action;
+CREATE VIEW public.relationships_with_next_action
 WITH (security_invoker = true) AS
 SELECT r.*,
        nf.title            AS next_action,
