@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,6 +47,23 @@ describe("I18nProvider", () => {
   it("does not call the API for signed-out visitors", async () => {
     const { result } = renderHook(() => useI18n(), { wrapper });
     await act(() => result.current.setLang("fil"));
+    expect(apiPatch).not.toHaveBeenCalled();
+  });
+
+  it("a language chosen while signed out is carried into the account on sign-up or sign-in", async () => {
+    const { result, rerender } = renderHook(() => useI18n(), { wrapper });
+    await act(() => result.current.setLang("fil"));
+    auth.user = { id: "u1", language: "en" }; // a new account defaults to English
+    rerender();
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledWith("/auth/profile", { language: "fil" }));
+    expect(result.current.lang).toBe("fil");
+  });
+
+  it("without a signed-out choice, the saved profile language wins", () => {
+    localStorage.setItem("digicon.language", "fil"); // left over from an earlier visit
+    auth.user = { id: "u1", language: "en" };
+    const { result } = renderHook(() => useI18n(), { wrapper });
+    expect(result.current.lang).toBe("en");
     expect(apiPatch).not.toHaveBeenCalled();
   });
 });
