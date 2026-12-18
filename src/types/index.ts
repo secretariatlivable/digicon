@@ -142,8 +142,12 @@ export interface DashboardSummary {
   followups_overdue: number;
   followups_completed: number;
   opportunities: number;
+  /** Mixed-currency sum, kept for older servers. Prefer opportunity_value_by_currency. */
   opportunity_value: number;
+  /** Open opportunity value per ISO currency (absent on servers before 20261218030000). */
+  opportunity_value_by_currency?: Record<string, number>;
   card_views: number;
+  /** Average live Strength (0–100). */
   relationship_health: number;
   plan: string;
 }

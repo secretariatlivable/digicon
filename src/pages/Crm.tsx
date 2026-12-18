@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Avatar, ErrorState, LoadingState, SectionHeading, UpgradeGate } from "@/components/kit";
 import { apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatMoney } from "@/lib/relationshipValue";
 import { PIPELINE_STAGES, type Relationship } from "@/types";
 
 export default function Crm() {
@@ -55,7 +56,7 @@ export default function Crm() {
                       <p className="truncate text-sm font-medium">{r.name}</p>
                       <p className="dense truncate text-xs text-muted-foreground">{r.company || r.position || "—"}</p>
                       {r.opportunity_value > 0 && (
-                        <p className="dense mt-1 text-xs text-gold">${r.opportunity_value.toLocaleString()}</p>
+                        <p className="dense mt-1 text-xs text-gold">{formatMoney(r.opportunity_value, r.currency)}</p>
                       )}
                     </div>
                   </Link>

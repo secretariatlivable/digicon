@@ -13,6 +13,27 @@ and add two secrets:
 | `SUPABASE_ACCESS_TOKEN` | supabase.com/dashboard/account/tokens → **Generate new token**. Name it "GitHub deploy". The account must be a member of the organization that owns project `pqjdhquhkuetyomgleul`. |
 | `SUPABASE_DB_PASSWORD` | Supabase dashboard → DigiCon project → **Project Settings → Database**. If you don't know it, choose **Reset database password**; the app does not use it, so resetting is safe. |
 
+### Card scanning (optional)
+
+Reading photos of paper business cards needs one more **secret**. Without it,
+"Scan card" tells people it isn't set up yet; QR scanning and typing still work.
+
+| Name | Where to get it |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | console.anthropic.com → **API Keys** → **Create Key**. Name it "DigiCon card scanning". Set a monthly spend limit on the workspace. |
+
+These are optional **variables** (Settings → Secrets and variables → Actions →
+**Variables** tab), not secrets:
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `CARD_SCAN_LIMIT_FREE` | `10` | Card scans per month on the free plan. `0` makes card scanning Pro-only. |
+| `CARD_SCAN_LIMIT_PAID` | `300` | Card scans per month on paid plans. |
+| `CARD_SCAN_MODEL` | `claude-haiku-5-5` | The model that reads the card. |
+
+A blank secret or variable leaves whatever Supabase already has; it never clears it.
+Decision record: `docs/adr/0001-business-card-photo-reading.md`.
+
 ## Deploying
 
 1. Open **Actions → Deploy Supabase → Run workflow**.
@@ -28,7 +49,8 @@ migrations it would apply and changes nothing.
 1. Links the project `pqjdhquhkuetyomgleul`.
 2. Shows the migration history (local vs live) and the pending migrations.
 3. Applies pending migrations (`supabase db push`).
-4. Sets the `APP_ALLOWED_ORIGINS` Edge Function secret to the live site.
+4. Sets the `APP_ALLOWED_ORIGINS` Edge Function secret to the live site, and the
+   card scanning secrets that are set in GitHub.
 5. Deploys every function in `supabase/functions` (JWT settings from `supabase/config.toml`).
 6. Smoke-tests the deployed functions.
 

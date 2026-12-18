@@ -149,7 +149,7 @@ Component structure, the camera hook, chip-input styling, exact copy, and test l
 
 ## Open items for Alvin
 
-1. Monthly quota numbers (10 free / 300 paid) are placeholders.
-2. The stored `health` refreshes only when a relationship is saved, so the dashboard average drifts between saves. A nightly refresh (pg_cron) or a SQL port of S would fix it.
-3. Network totals are shown per currency; no conversion.
-4. The privacy notice should name the AI processor before card scanning goes live.
+1. Monthly quota numbers (10 free / 300 paid) are placeholders. Now configurable through GitHub variables without a code change.
+2. ~~The stored `health` drifts between saves.~~ Resolved in `20261218030000_relationship_strength_live.sql`: `digicon_strength()` is a SQL port of S, the view exposes live `strength`, and the dashboard averages it. Parity with the TypeScript is pinned by `supabase/tests/05_relationship_strength.sql`.
+3. Network totals are shown per currency; no conversion. The dashboard and Analytics now also keep currencies apart (`opportunity_value_by_currency`).
+4. ~~The privacy notice should name the AI processor.~~ Done: Privacy Policy sections 2 and 7.
