@@ -7,7 +7,7 @@ import App from "./App.tsx";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18nContext";
 import { NotificationsRoot } from "@/hooks/useNotifications";
-import { ThemeProfileSync, ThemeProvider } from "@/components/theme-provider";
+import { ThemeProfileSync, ThemeProvider, ThemeRouteScope } from "@/components/theme-provider";
 import { useAuth } from "@/lib/auth";
 import { A11yProvider } from "@/lib/a11y";
 // The one shared client: AuthProvider.signOut clears this same instance.
@@ -78,6 +78,7 @@ createRoot(rootEl!).render(
         <QueryClientProvider client={queryClient}>
           <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
             <AuthProvider>
+              <ThemeRouteScope />
               <ThemeFromProfile />
               <I18nProvider>
                 {/* One live notification feed for the whole signed-in session. */}

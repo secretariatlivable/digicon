@@ -24,8 +24,11 @@
       // and public cards keep the dark DigiCon look. Mirrors ThemeProvider.
       (function () {
         try {
-          var app = /(^|\/)(dashboard|cards|share|contacts|followups|notifications|crm|analytics|wallet|settings|billing|admin)(\/|$)/;
-          if (!app.test(location.pathname)) return;
+          // Same list as APP_SECTIONS in src/lib/appPaths.ts (a test keeps them equal).
+          var sections = "dashboard|cards|share|contacts|followups|notifications|crm|analytics|wallet|landing-pwa|settings|billing|checkout|payment|admin";
+          var base = "%BASE_URL%".replace(/\/$/, "");
+          var path = location.pathname.indexOf(base + "/") === 0 ? location.pathname.slice(base.length) : location.pathname;
+          if (!new RegExp("^/(" + sections + ")(/|$)").test(path)) return;
           var t = localStorage.getItem("digicon-theme") || "system";
           var light = t === "light" || (t === "system" && matchMedia("(prefers-color-scheme: light)").matches);
           if (light) {

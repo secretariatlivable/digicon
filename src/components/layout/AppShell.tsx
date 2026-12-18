@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { DigiConLogo } from "@/components/brand/DigiConLogo";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { ThemedArea } from "@/components/theme-provider";
 import { Avatar, PremiumBadge } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -99,7 +98,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <ThemedArea>
     <div className="min-h-screen">
       <div className="mx-auto flex w-full max-w-[1400px]">
         {/* Desktop sidebar */}
@@ -215,7 +213,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
         })}
       </nav>
     </div>
-    </ThemedArea>
   );
 }
 

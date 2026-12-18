@@ -9,7 +9,9 @@
  * - Reduced motion & transparency support
  */
 
-import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
+import { isAppPath, stripBase } from '@/lib/appPaths';
 
 export type Theme = 'dark' | 'light' | 'system';
 
@@ -18,9 +20,11 @@ interface ThemeProviderProps {
   defaultTheme?: Theme;
   storageKey?: string;
   /**
-   * When set, the chosen theme applies only while a <ThemedArea> is mounted
-   * (the signed-in app). Everywhere else <html> stays dark: the marketing
-   * pages and public cards keep the DigiCon brand look.
+   * When set, the chosen theme applies only on signed-in app pages (decided
+   * from the address, like the pre-paint script in index.html, so a reload
+   * never flashes dark while the session loads). Everywhere else <html> stays
+   * dark: the marketing pages and public cards keep the DigiCon brand look.
+   * <ThemeRouteScope> inside the router keeps it in step with navigation.
    */
   scopeToApp?: boolean;
 }
@@ -32,8 +36,8 @@ interface ThemeContextValue {
   appliedTheme: 'dark' | 'light';
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
-  /** Used by <ThemedArea>; returns a cleanup that leaves the area. */
-  enterThemedArea: () => () => void;
+  /** Used by <ThemeRouteScope> with the router's pathname. */
+  setPathname: (pathname: string) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -69,10 +73,12 @@ export function ThemeProvider({
   const [theme, setThemeState] = useState<Theme>(() => getInitialTheme() ?? defaultTheme);
   const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>('dark');
   const [appliedTheme, setAppliedTheme] = useState<'dark' | 'light'>('dark');
-  const [areas, setAreas] = useState(0);
+  const [inApp, setInApp] = useState(() =>
+    typeof window === 'undefined' ? false : isAppPath(stripBase(window.location.pathname)),
+  );
   const themeRef = useRef(theme);
   themeRef.current = theme;
-  const inScope = !scopeToApp || areas > 0;
+  const inScope = !scopeToApp || inApp;
   const inScopeRef = useRef(inScope);
   inScopeRef.current = inScope;
 
@@ -101,10 +107,7 @@ export function ThemeProvider({
     applyTheme(themeRef.current);
   }, [inScope, applyTheme]);
 
-  const enterThemedArea = useCallback(() => {
-    setAreas((n) => n + 1);
-    return () => setAreas((n) => Math.max(0, n - 1));
-  }, []);
+  const setPathname = useCallback((pathname: string) => setInApp(isAppPath(pathname)), []);
 
   // Initialize on mount
   useEffect(() => {
@@ -138,7 +141,7 @@ export function ThemeProvider({
   }, [resolvedTheme, setTheme]);
 
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, appliedTheme, setTheme, toggleTheme, enterThemedArea }}>
+    <ThemeContext.Provider value={{ theme, resolvedTheme, appliedTheme, setTheme, toggleTheme, setPathname }}>
       {children}
     </ThemeContext.Provider>
   );
@@ -166,9 +169,11 @@ export function ThemeProfileSync({ theme }: { theme: Theme | undefined }) {
   return null;
 }
 
-/** Marks the signed-in app: inside it, the user's chosen theme applies. */
-export function ThemedArea({ children }: { children: ReactNode }) {
-  const { enterThemedArea } = useTheme();
-  useEffect(() => enterThemedArea(), [enterThemedArea]);
-  return <>{children}</>;
+/** Keeps the theme scope in step with navigation. Render once inside the router. */
+export function ThemeRouteScope() {
+  const { pathname } = useLocation();
+  const { setPathname } = useTheme();
+  // Before paint, so a client-side navigation never shows the wrong theme.
+  useLayoutEffect(() => setPathname(pathname), [pathname, setPathname]);
+  return null;
 }

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThemeProvider, ThemeProfileSync, ThemedArea, useTheme } from "./theme-provider";
+import { MemoryRouter } from "react-router-dom";
+import { ThemeProvider, ThemeProfileSync, ThemeRouteScope, useTheme } from "./theme-provider";
 
 let darkOS = true;
 const listeners = new Set<() => void>();
@@ -63,17 +64,34 @@ describe("ThemeProvider", () => {
 describe("theme scope", () => {
   it("public pages stay dark even when light is chosen", () => {
     localStorage.setItem("digicon-theme", "light");
+    window.history.replaceState(null, "", "/blog");
     render(<ThemeProvider scopeToApp><Probe /></ThemeProvider>);
     expect(html().classList.contains("dark")).toBe(true);
     expect(api.resolvedTheme).toBe("light");
     expect(api.appliedTheme).toBe("dark");
   });
 
-  it("inside the signed-in app the chosen theme applies, and leaving restores dark", () => {
+  it("light stored on an app page applies light at mount, with no dark in between", () => {
     localStorage.setItem("digicon-theme", "light");
-    const { rerender } = render(<ThemeProvider scopeToApp><ThemedArea><Probe /></ThemedArea></ThemeProvider>);
+    window.history.replaceState(null, "", "/dashboard");
+    html().className = "light"; // what the pre-paint script set
+    const added: string[] = [];
+    const orig = html().classList.add.bind(html().classList);
+    html().classList.add = (...c: string[]) => { added.push(...c); orig(...c); };
+    render(<ThemeProvider scopeToApp><Probe /></ThemeProvider>);
+    html().classList.add = orig;
+    expect(added).not.toContain("dark");
     expect(html().classList.contains("light")).toBe(true);
-    rerender(<ThemeProvider scopeToApp><Probe /></ThemeProvider>);
+  });
+
+  it("navigating from an app page to a public page switches to dark, and back", () => {
+    localStorage.setItem("digicon-theme", "light");
+    window.history.replaceState(null, "", "/dashboard");
+    const { rerender } = render(
+      <ThemeProvider scopeToApp><MemoryRouter initialEntries={["/settings"]}><ThemeRouteScope /></MemoryRouter><Probe /></ThemeProvider>,
+    );
+    expect(html().classList.contains("light")).toBe(true);
+    rerender(<ThemeProvider scopeToApp><MemoryRouter initialEntries={["/pricing"]} key="p"><ThemeRouteScope /></MemoryRouter><Probe /></ThemeProvider>);
     expect(html().classList.contains("dark")).toBe(true);
   });
 });
