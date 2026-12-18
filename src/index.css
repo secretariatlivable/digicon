@@ -318,6 +318,43 @@
   --sidebar-ring: #38bdf8;
 }
 
+/* Light theme for the signed-in app. <html> only carries .light inside the app
+   shell (ThemeProvider scopeToApp); marketing pages and public cards stay dark. */
+html.light {
+  --background: #f5f8ff;
+  --foreground: #0b1a33;
+  --card: #ffffff;
+  --card-foreground: #0b1a33;
+  --popover: #ffffff;
+  --popover-foreground: #0b1a33;
+  --primary: #1f6fff;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eefb;
+  --secondary-foreground: #1b2e52;
+  --muted: #eef2fa;
+  --muted-foreground: #4f607c;
+  --accent: #0fb9a5;
+  --accent-foreground: #04101f;
+  --destructive: #d93a42;
+  --destructive-foreground: #ffffff;
+  --border: #d5deee;
+  --input: #d9e2f1;
+  --ring: #1f6fff;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0b1a33;
+  --sidebar-primary: #1f6fff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eef2fa;
+  --sidebar-accent-foreground: #0b1a33;
+  --sidebar-border: #d5deee;
+  --sidebar-ring: #1f6fff;
+  /* Brand accents used as text need more contrast on white. */
+  --sky: #1d63d6;
+  --cyan: #0e7490;
+  --gold: #a86b00;
+  --gold-metal: #8a5a00;
+}
+
 /* Preserve the existing base layer while adding global accessibility behavior. */
 @layer base {
   /* Preserve the existing border token on all elements. */
@@ -500,3 +537,39 @@
 .blog-editor-content th { background: var(--muted); font-weight: 600; text-align: left; }
 .blog-editor-content .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in oklab, var(--ring) 20%, transparent); pointer-events: none; }
 .blog-editor-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--muted-foreground); }
+
+/* Light-theme surfaces (see html.light above). */
+html.light body {
+  background-image:
+    radial-gradient(1100px 620px at 12% -8%, rgba(37, 99, 235, 0.08), transparent 60%),
+    radial-gradient(900px 520px at 92% 4%, rgba(34, 211, 238, 0.07), transparent 62%);
+}
+html.light .glass {
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.94) 0%, rgba(247, 250, 255, 0.9) 100%);
+  border-color: rgba(15, 40, 90, 0.1);
+  box-shadow: 0 18px 40px -30px rgba(15, 35, 80, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html.light .glass-soft {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(15, 40, 90, 0.08);
+}
+html.light .metal-edge {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.97)) padding-box,
+    linear-gradient(120deg, rgba(212, 160, 23, 0.8), rgba(240, 200, 120, 0.5), rgba(168, 107, 0, 0.75)) border-box;
+}
+html.light .gold-text {
+  background: linear-gradient(96deg, #a86b00, #c98a0a 45%, #8a5a00);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* High contrast in light mode: darker text and borders, not the dark-mode white. */
+html.light[data-accessibility-high-contrast="true"] {
+  --foreground: #000000;
+  --muted-foreground: #1f2a3d;
+  --border: #5b6b86;
+  --ring: #0a4fd1;
+  --primary: #0a4fd1;
+  --secondary: #dbe5f7;
+}

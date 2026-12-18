@@ -10,7 +10,8 @@ import {
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
-import { useAuth, useLanguage } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18nContext';
 import { useA11y } from '@/lib/a11y';
 import { usePrefersReducedMotion } from '@/lib/motion';
 import { translate, type TranslationKey } from '@/lib/i18n';

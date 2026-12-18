@@ -3,12 +3,15 @@
 // adminOnly, and every admin RPC re-checks the role in Postgres.)
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
+import { ThemeProvider } from "@/components/theme-provider";
+import { I18nProvider } from "@/lib/i18nContext";
 import { describe, expect, it, vi } from "vitest";
 
 const auth = { user: { name: "Test User", avatar_url: "", email: "t@x.ph" }, isAdmin: false, isPaid: false };
 
 vi.mock("@/lib/auth", () => ({ useAuth: () => auth }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ endSession: async () => {} }) }));
+vi.mock("@/components/notifications/NotificationBell", () => ({ NotificationBell: () => null }));
 
 const { default: AppShell } = await import("@/components/layout/AppShell");
 
@@ -16,11 +19,15 @@ function render(isAdmin: boolean, isPaid = false) {
   auth.isAdmin = isAdmin;
   auth.isPaid = isPaid;
   return renderToStaticMarkup(
+    <ThemeProvider scopeToApp>
+    <I18nProvider>
     <MemoryRouter initialEntries={["/dashboard"]}>
       <AppShell>
         <p>page</p>
       </AppShell>
-    </MemoryRouter>,
+    </MemoryRouter>
+    </I18nProvider>
+    </ThemeProvider>,
   );
 }
 

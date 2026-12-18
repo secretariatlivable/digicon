@@ -5,6 +5,10 @@ import { createRoot } from "react-dom/client";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import App from "./App.tsx";
 import { AuthProvider } from "@/lib/auth";
+import { I18nProvider } from "@/lib/i18nContext";
+import { NotificationsRoot } from "@/hooks/useNotifications";
+import { ThemeProfileSync, ThemeProvider, ThemeRouteScope } from "@/components/theme-provider";
+import { useAuth } from "@/lib/auth";
 import { A11yProvider } from "@/lib/a11y";
 // The one shared client: AuthProvider.signOut clears this same instance.
 import { queryClient } from "@/lib/queryClient";
@@ -59,19 +63,34 @@ if (!rootEl) throw new Error("Root element #root not found");
 // /_vercel/speed-insights endpoint, so the GitHub Pages mirror skips it.
 const onVercelHost = typeof window !== "undefined" && !window.location.hostname.endsWith("github.io");
 
+/** Applies the theme saved on the profile when someone signs in on a new device. */
+function ThemeFromProfile() {
+  const { user } = useAuth();
+  return <ThemeProfileSync theme={user?.theme} />;
+}
+
 createRoot(rootEl!).render(
   <StrictMode>
     <RootErrorBoundary>
       {/* Visitor accessibility preferences (useA11y): AuthPage, AmbientVideo, AccessibilityTools. */}
+      <ThemeProvider scopeToApp>
       <A11yProvider>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
             <AuthProvider>
-              <App />
+              <ThemeRouteScope />
+              <ThemeFromProfile />
+              <I18nProvider>
+                {/* One live notification feed for the whole signed-in session. */}
+                <NotificationsRoot>
+                  <App />
+                </NotificationsRoot>
+              </I18nProvider>
             </AuthProvider>
           </BrowserRouter>
         </QueryClientProvider>
       </A11yProvider>
+      </ThemeProvider>
     </RootErrorBoundary>
     {onVercelHost && <SpeedInsights />}
   </StrictMode>,

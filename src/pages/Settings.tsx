@@ -4,11 +4,14 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Eye, Globe, LogOut, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PremiumBadge, SectionHeading } from "@/components/kit";
+import { PreferencesSettings } from "@/components/settings/PreferencesSettings";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiGet, apiPatch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { dateLocale } from "@/lib/notificationText";
+import { useI18n } from "@/lib/i18nContext";
 import { cleanProfileLinks, errorMessage, MAX_PROFILE_SOCIALS } from "@/lib/dataMappers";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -19,6 +22,7 @@ const SOCIAL_SUGGESTIONS = ["LinkedIn", "Facebook", "Instagram", "X", "TikTok", 
 
 export default function Settings() {
   const { user, isPaid, refreshProfile } = useAuth();
+  const { t, lang } = useI18n();
   const { endSession } = useSession();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", title: "", company: "", phone: "", avatar_url: "", networking_goal: "" });
@@ -52,50 +56,50 @@ export default function Settings() {
     onSuccess: async () => {
       // AuthProvider owns the account state; reload it so every screen sees the new profile.
       await refreshProfile();
-      toast.success("Profile updated");
+      toast.success(t("st.updated"));
     },
-    onError: (err) => toast.error(errorMessage(err, "Couldn't save your profile. Please try again.")),
+    onError: (err) => toast.error(errorMessage(err, t("st.saveError"))),
   });
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <SectionHeading eyebrow="Account" title="Profile & settings" testId="settings-heading" />
+      <SectionHeading eyebrow={t("st.eyebrow")} title={t("st.title")} testId="settings-heading" />
 
-      <section className="glass space-y-3 rounded-xl p-5" aria-label="Profile">
+      <section className="glass space-y-3 rounded-xl p-5" aria-label={t("st.profile")}>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="st-name">Full name</Label>
+            <Label htmlFor="st-name">{t("st.fullName")}</Label>
             <Input id="st-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="settings-name" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="st-title">Role</Label>
+            <Label htmlFor="st-title">{t("st.role")}</Label>
             <Input id="st-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} data-testid="settings-title" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="st-company">Company</Label>
+            <Label htmlFor="st-company">{t("st.company")}</Label>
             <Input id="st-company" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} data-testid="settings-company" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="st-phone">Phone</Label>
+            <Label htmlFor="st-phone">{t("st.phone")}</Label>
             <Input id="st-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} data-testid="settings-phone" />
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="st-goal">Primary networking goal</Label>
+          <Label htmlFor="st-goal">{t("st.goal")}</Label>
           <Input id="st-goal" value={form.networking_goal} onChange={(e) => setForm({ ...form, networking_goal: e.target.value })} data-testid="settings-goal" />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="st-avatar">Profile photo URL</Label>
+          <Label htmlFor="st-avatar">{t("st.photo")}</Label>
           <Input id="st-avatar" value={form.avatar_url} onChange={(e) => setForm({ ...form, avatar_url: e.target.value })} data-testid="settings-avatar" />
         </div>
 
         <fieldset className="space-y-3 border-t border-border pt-4" aria-describedby="st-links-hint">
-          <legend className="label-caps">Website and social media</legend>
+          <legend className="label-caps">{t("st.links")}</legend>
           <p id="st-links-hint" className="dense text-xs text-muted-foreground">
-            Web addresses only (https://…). You can add up to {MAX_PROFILE_SOCIALS} social links.
+            {t("st.linksHint", { max: MAX_PROFILE_SOCIALS })}
           </p>
           <div className="space-y-1.5">
-            <Label htmlFor="st-website">Website</Label>
+            <Label htmlFor="st-website">{t("st.website")}</Label>
             <div className="relative">
               <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input
@@ -116,11 +120,11 @@ export default function Settings() {
               <option key={name} value={name} />
             ))}
           </datalist>
-          <ul className="space-y-2" aria-label="Social media links" data-testid="settings-socials">
+          <ul className="space-y-2" aria-label={t("st.socials")} data-testid="settings-socials">
             {socials.map((link, index) => (
               <li key={index} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-end gap-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor={`st-social-label-${index}`}>Site</Label>
+                  <Label htmlFor={`st-social-label-${index}`}>{t("st.site")}</Label>
                   <Input
                     id={`st-social-label-${index}`}
                     list="st-social-suggestions"
@@ -134,7 +138,7 @@ export default function Settings() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor={`st-social-url-${index}`}>Profile URL</Label>
+                  <Label htmlFor={`st-social-url-${index}`}>{t("st.profileUrl")}</Label>
                   <Input
                     id={`st-social-url-${index}`}
                     type="url"
@@ -151,7 +155,7 @@ export default function Settings() {
                   type="button"
                   variant="outline"
                   size="icon"
-                  aria-label={`Remove ${link.label || "this"} link`}
+                  aria-label={t("st.removeSocial", { name: link.label || t("st.thisLink") })}
                   onClick={() => setSocials((all) => all.filter((_, i) => i !== index))}
                   data-testid={`settings-social-remove-${index}`}
                 >
@@ -169,28 +173,30 @@ export default function Settings() {
             data-testid="settings-social-add"
           >
             <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Add social link
+            {t("st.addSocial")}
           </Button>
         </fieldset>
 
         <Button onClick={() => save.mutate()} disabled={save.isPending} data-testid="settings-save">
-          {save.isPending ? "Saving…" : "Save profile"}
+          {save.isPending ? t("st.saving") : t("st.save")}
         </Button>
       </section>
 
-      <section className="glass rounded-xl p-5" aria-label="Plan">
+      <section className="glass rounded-xl p-5" aria-label={t("st.plan")}>
         <SectionHeading
-          eyebrow="Subscription"
-          title="Your plan"
+          eyebrow={t("st.planEyebrow")}
+          title={t("st.planTitle")}
           action={isPaid ? <PremiumBadge /> : undefined}
         />
         <p className="dense text-sm text-muted-foreground" data-testid="settings-plan">
-          You're on the <strong className="text-foreground">{isPaid ? "Pro" : "Free"}</strong> plan.
+          {t("st.onPlan", { plan: isPaid ? "Pro" : "Free" })}{" "}
           {isPaid
             ? user?.plan_expires_at
-              ? ` All growth features are unlocked until ${new Date(user.plan_expires_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.`
-              : " All growth features are unlocked."
-            : " Core DigiCon is yours to keep — upgrade when it becomes infrastructure."}
+              ? t("st.unlockedUntil", {
+                  date: new Date(user.plan_expires_at).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "long", year: "numeric" }),
+                })
+              : t("st.unlocked")
+            : t("st.freeNote")}
         </p>
         <ul className="dense mt-3 grid gap-1.5 text-sm sm:grid-cols-2" data-testid="settings-entitlements">
           {entitlements.data?.map((e) => (
@@ -204,26 +210,27 @@ export default function Settings() {
         </ul>
         <div className="mt-4 flex flex-wrap gap-2">
           <Link to="/billing" className={buttonVariants({ variant: "outline", size: "sm" })} data-testid="settings-billing-link">
-            Subscription & billing
+            {t("st.billingLink")}
           </Link>
           {!isPaid && (
             <Link to="/pricing" className={cn(buttonVariants({ size: "sm" }), "bg-gold text-[#1a1200] hover:bg-gold-metal")} data-testid="settings-upgrade">
-              Upgrade to Pro
+              {t("st.upgrade")}
             </Link>
           )}
         </div>
       </section>
 
-      <section className="glass rounded-xl p-5" aria-label="Privacy">
-        <SectionHeading eyebrow="Privacy" title="What's public, what's private" />
+      <PreferencesSettings />
+
+      <section className="glass rounded-xl p-5" aria-label={t("st.privacy")}>
+        <SectionHeading eyebrow={t("st.privacy")} title={t("st.privacyTitle")} />
         <p className="dense text-sm text-muted-foreground">
-          Your published card shows only your identity details. Relationship notes, follow-ups,
-          opportunity values and interaction history are never exposed through a public card URL.
+          {t("st.privacyBody")}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Link to="/cards" className={buttonVariants({ variant: "outline", size: "sm" })} data-testid="settings-card-visibility">
             <Eye className="mr-2 h-4 w-4" aria-hidden />
-            Manage card visibility
+            {t("st.cardVisibility")}
           </Link>
           <Button
             variant="outline"
@@ -235,7 +242,7 @@ export default function Settings() {
             data-testid="settings-signout"
           >
             <LogOut className="mr-2 h-4 w-4" aria-hidden />
-            Sign out
+            {t("shell.signOut")}
           </Button>
         </div>
       </section>

@@ -27,6 +27,7 @@ const Share = lazy(() => import("@/pages/Share"));
 const Contacts = lazy(() => import("@/pages/Contacts"));
 const ContactDetail = lazy(() => import("@/pages/ContactDetail"));
 const FollowUps = lazy(() => import("@/pages/FollowUps"));
+const Notifications = lazy(() => import("@/pages/Notifications"));
 const Crm = lazy(() => import("@/pages/Crm"));
 const Analytics = lazy(() => import("@/pages/Analytics"));
 const WalletExport = lazy(() => import("@/pages/WalletExport"));
@@ -133,6 +134,10 @@ export default function App() {
         <Route
           path="/followups"
           element={<Protected><FollowUps /></Protected>}
+        />
+        <Route
+          path="/notifications"
+          element={<Protected><Notifications /></Protected>}
         />
         <Route
           path="/crm"

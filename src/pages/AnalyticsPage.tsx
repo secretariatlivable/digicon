@@ -7,7 +7,8 @@ import {
   TrendingUp, Users, Leaf, TreePine, Factory, Target,
   Smartphone, QrCode, Link2, MessageSquare
 } from 'lucide-react';
-import { useAuth, useLanguage } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18nContext';
 import { translate, type TranslationKey } from '@/lib/i18n';
 import { supabase, type Contact, type EcoStats } from '@/lib/supabase';
 import { GlassCard, Spinner } from '@/components/ui/GlassCard';

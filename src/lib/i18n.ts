@@ -1,244 +1,6 @@
 export type Language = 'en' | 'fil';
 
-export type TranslationKey =
-  | 'nav.dashboard'
-  | 'nav.cards'
-  | 'nav.contacts'
-  | 'nav.analytics'
-  | 'nav.settings'
-  | 'nav.eco'
-  | 'nav.logout'
-  | 'nav.getStarted'
-  | 'nav.login'
-  | 'nav.signup'
-  | 'landing.kicker'
-  | 'landing.hero.headlineA'
-  | 'landing.hero.headlineHighlight'
-  | 'landing.hero.headlineB'
-  | 'landing.hero.sub'
-  | 'landing.hero.ctaPrimary'
-  | 'landing.hero.ctaSecondary'
-  | 'landing.how.title'
-  | 'landing.how.sub'
-  | 'landing.how.s1t'
-  | 'landing.how.s1d'
-  | 'landing.how.s2t'
-  | 'landing.how.s2d'
-  | 'landing.how.s3t'
-  | 'landing.how.s3d'
-  | 'landing.startups.title'
-  | 'landing.startups.desc'
-  | 'landing.startups.b1'
-  | 'landing.startups.b2'
-  | 'landing.startups.b3'
-  | 'landing.startups.b4'
-  | 'landing.smes.title'
-  | 'landing.smes.desc'
-  | 'landing.smes.b1'
-  | 'landing.smes.b2'
-  | 'landing.smes.b3'
-  | 'landing.smes.b4'
-  | 'landing.features.title'
-  | 'landing.features.sub'
-  | 'landing.identity.title'
-  | 'landing.identity.desc'
-  | 'landing.capture.title'
-  | 'landing.capture.desc'
-  | 'landing.analytics.title'
-  | 'landing.analytics.desc'
-  | 'landing.ownership.title'
-  | 'landing.ownership.desc'
-  | 'landing.localized.title'
-  | 'landing.localized.desc'
-  | 'landing.cards.title'
-  | 'landing.cards.desc'
-  | 'landing.eco.sectionTitle'
-  | 'landing.eco.sectionDesc'
-  | 'landing.eco.statPaper'
-  | 'landing.eco.statCo2'
-  | 'landing.eco.statTree'
-  | 'landing.eco.title'
-  | 'landing.eco.desc'
-  | 'landing.crm.title'
-  | 'landing.crm.desc'
-  | 'landing.pricing.title'
-  | 'landing.pricing.sub'
-  | 'landing.pricing.popular'
-  | 'landing.pricing.starter'
-  | 'landing.pricing.starterPrice'
-  | 'landing.pricing.starterDesc'
-  | 'landing.pricing.growth'
-  | 'landing.pricing.growthPrice'
-  | 'landing.pricing.growthDesc'
-  | 'landing.pricing.enterprise'
-  | 'landing.pricing.enterprisePrice'
-  | 'landing.pricing.enterpriseDesc'
-  | 'landing.pricing.enterpriseCta'
-  | 'landing.pricing.cta'
-  | 'landing.cta.title'
-  | 'landing.cta.desc'
-  | 'landing.cta.button'
-  | 'landing.footer.tagline'
-  | 'landing.footer.signin'
-  | 'landing.footer.features'
-  | 'landing.footer.pricing'
-  | 'landing.hero.title'
-  | 'landing.hero.subtitle'
-  | 'landing.hero.cta'
-  | 'landing.hero.secondary'
-  | 'auth.email'
-  | 'auth.password'
-  | 'auth.signIn'
-  | 'auth.continueWithGoogle'
-  | 'auth.orWithEmail'
-  | 'auth.errorGoogle'
-  | 'auth.signUp'
-  | 'auth.fullName'
-  | 'auth.companyName'
-  | 'auth.haveAccount'
-  | 'auth.noAccount'
-  | 'auth.signInTitle'
-  | 'auth.signUpTitle'
-  | 'auth.signingIn'
-  | 'auth.signingUp'
-  | 'auth.resetTitle'
-  | 'auth.resetDesc'
-  | 'auth.sendResetLink'
-  | 'auth.resetSent'
-  | 'auth.forgotPassword'
-  | 'auth.errorRequiredEmail'
-  | 'auth.errorPasswordLength'
-  | 'auth.errorRequiredName'
-  | 'auth.confirmEmail'
-  | 'auth.errorAccountExists'
-  | 'auth.errorEmailRateLimit'
-  | 'auth.errorEmailSendFailed'
-  | 'auth.noEmailYet'
-  | 'auth.resendConfirmation'
-  | 'auth.resendingConfirmation'
-  | 'auth.confirmationResent'
-  | 'dashboard.welcome'
-  | 'dashboard.cardsShared'
-  | 'dashboard.contactsCaptured'
-  | 'dashboard.conversionRate'
-  | 'dashboard.ecoImpact'
-  | 'dashboard.paperSaved'
-  | 'dashboard.treesSaved'
-  | 'dashboard.carbonReduced'
-  | 'dashboard.quickActions'
-  | 'dashboard.createCard'
-  | 'dashboard.viewContacts'
-  | 'dashboard.shareCard'
-  | 'dashboard.recentContacts'
-  | 'dashboard.noContacts'
-  | 'cards.title'
-  | 'cards.create'
-  | 'cards.edit'
-  | 'cards.share'
-  | 'cards.delete'
-  | 'cards.yourCards'
-  | 'cards.noCards'
-  | 'cards.fullName'
-  | 'cards.jobTitle'
-  | 'cards.company'
-  | 'cards.phone'
-  | 'cards.email'
-  | 'cards.website'
-  | 'cards.address'
-  | 'cards.bio'
-  | 'cards.save'
-  | 'cards.cancel'
-  | 'cards.qrCode'
-  | 'cards.downloadQR'
-  | 'cards.shareLink'
-  | 'cards.shareSMS'
-  | 'cards.preview'
-  | 'cards.active'
-  | 'cards.inactive'
-  | 'contacts.title'
-  | 'contacts.add'
-  | 'contacts.search'
-  | 'contacts.export'
-  | 'contacts.syncCRM'
-  | 'contacts.name'
-  | 'contacts.email'
-  | 'contacts.phone'
-  | 'contacts.company'
-  | 'contacts.status'
-  | 'contacts.consent'
-  | 'contacts.source'
-  | 'contacts.noContacts'
-  | 'contacts.new'
-  | 'contacts.followUp'
-  | 'contacts.converted'
-  | 'contacts.archived'
-  | 'contacts.delete'
-  | 'contacts.edit'
-  | 'contacts.save'
-  | 'contacts.cancel'
-  | 'contacts.notes'
-  | 'contacts.jobTitle'
-  | 'analytics.title'
-  | 'analytics.leadsOverTime'
-  | 'analytics.conversionFunnel'
-  | 'analytics.ecoImpact'
-  | 'analytics.topSources'
-  | 'analytics.networkingROI'
-  | 'analytics.totalLeads'
-  | 'analytics.converted'
-  | 'analytics.pending'
-  | 'analytics.paperSaved'
-  | 'analytics.treesSaved'
-  | 'analytics.carbonReduced'
-  | 'settings.title'
-  | 'settings.profile'
-  | 'settings.preferences'
-  | 'settings.team'
-  | 'settings.billing'
-  | 'settings.language'
-  | 'settings.region'
-  | 'settings.notifications'
-  | 'settings.theme'
-  | 'settings.save'
-  | 'settings.saved'
-  | 'settings.fullName'
-  | 'settings.company'
-  | 'settings.email'
-  | 'settings.role'
-  | 'settings.english'
-  | 'settings.filipino'
-  | 'settings.light'
-  | 'settings.dark'
-  | 'settings.teamMembers'
-  | 'settings.invite'
-  | 'settings.noTeam'
-  | 'settings.plan'
-  | 'settings.currentPlan'
-  | 'settings.upgrade'
-  | 'eco.title'
-  | 'eco.badges'
-  | 'eco.progress'
-  | 'eco.level'
-  | 'eco.nextLevel'
-  | 'eco.noBadges'
-  | 'eco.keepGoing'
-  | 'common.loading'
-  | 'common.error'
-  | 'common.save'
-  | 'common.cancel'
-  | 'common.delete'
-  | 'common.edit'
-  | 'common.confirm'
-  | 'common.yes'
-  | 'common.no'
-  | 'common.back'
-  | 'common.next'
-  | 'common.previous'
-  | 'common.search'
-  | 'common.all'
-  | 'common.close';
-
-const en: Record<TranslationKey, string> = {
+const en = {
   'nav.dashboard': 'Dashboard',
   'nav.cards': 'Digital Connections',
   'nav.contacts': 'Connections',
@@ -491,7 +253,202 @@ const en: Record<TranslationKey, string> = {
   'common.search': 'Search',
   'common.all': 'All',
   'common.close': 'Close',
-};
+
+  // Notifications (rendered from kind + data; see src/lib/notificationText.ts)
+  'notif.generic.title': 'You have a new update',
+  'notif.connection.new.title': '{name} connected with you',
+  'notif.connection.new.bodyDefault': 'They shared their details from your DigiCon card.',
+  'notif.connection.nudge.title': "Follow up with {name} while it's fresh",
+  'notif.connection.nudge.body': "Plan a follow-up so this connection doesn't go cold.",
+  'notif.followups.due.one': 'You have 1 follow-up due today',
+  'notif.followups.due.many': 'You have {count} follow-ups due today',
+  'notif.followups.overdue.one': '1 follow-up is overdue',
+  'notif.followups.overdue.many': '{count} follow-ups are overdue',
+  'notif.followups.body': 'Open Follow Up to see them.',
+  'notif.billing.activated.title': 'Your {plan} plan is active',
+  'notif.billing.activated.body': 'Active until {date}.',
+  'notif.billing.activated.bodyOpen': 'Enjoy every {plan} feature.',
+  'notif.billing.expiring.one': 'Your {plan} plan ends tomorrow',
+  'notif.billing.expiring.many': 'Your {plan} plan ends in {days} days',
+  'notif.billing.expiring.body': 'Renew to keep your {plan} features.',
+  'notif.billing.expired.title': 'Your {plan} plan has ended',
+  'notif.billing.expired.body': "You're on the Free plan now. Your connections are safe.",
+  'notif.billing.changed.title': 'Your plan was changed to {plan}',
+  'notif.billing.changed.body': 'A DigiCon admin updated your plan.',
+  'notif.account.welcome.title': 'Welcome to DigiCon',
+  'notif.account.welcome.body': 'Share your card to start capturing connections.',
+  'notif.blog.published.title': 'New on the blog',
+  'notif.blog.published.bodyDefault': 'A new article is up.',
+  'notif.admin.signup.title': 'New user: {name}',
+  'notif.admin.signup.body': 'Someone just joined DigiCon.',
+  'notif.admin.paid.title': '{name} upgraded to {plan}',
+  'notif.admin.paid.body': 'A new paid plan started.',
+  'notif.someone': 'Someone',
+  'notif.plan.pro': 'Pro',
+  'notif.plan.business': 'Business',
+  'notif.plan.free': 'Free',
+  "notif.view": "View",
+  "notif.title": "Notifications",
+  "notif.subtitle": "Updates about your connections, follow-ups and account.",
+  "notif.bellLabel": "Notifications",
+  "notif.bellLabelUnread": "Notifications, {count} unread",
+  "notif.markAllRead": "Mark all as read",
+  "notif.markRead": "Mark as read",
+  "notif.seeAll": "See all notifications",
+  "notif.empty": "You're all caught up",
+  "notif.emptyBody": "New connections, follow-up reminders and account updates will show up here.",
+  "notif.loadError": "Couldn't load notifications. Please try again.",
+  "notif.filter.all": "All",
+  "notif.filter.unread": "Unread",
+  "notif.group.today": "Today",
+  "notif.group.earlier": "Earlier",
+  "notif.delete": "Delete notification",
+  "notif.cat.connections": "Connections",
+  "notif.cat.followups": "Follow-ups",
+  "notif.cat.billing": "Billing",
+  "notif.cat.account": "Account",
+  "notif.cat.announcements": "Announcements",
+  "notif.cat.admin": "Admin alerts",
+  "notif.justNow": "Just now",
+  "settings.system": "System",
+  "settings.themeHelp": "System follows your device's light or dark setting.",
+  "settings.languageHelp": "Used across DigiCon, including your notifications.",
+  "settings.notificationsHelp": "Choose what DigiCon tells you about. You'll always get billing and account updates.",
+  "settings.alwaysOn": "Always on",
+  "settings.prefsSaved": "Preferences saved",
+  "settings.prefsError": "Couldn't save your preferences. Please try again.",
+  "notif.cat.connectionsHelp": "When someone shares their details from your card, and reminders to follow up.",
+  "notif.cat.followupsHelp": "A morning summary of follow-ups due today and overdue.",
+  "notif.cat.billingHelp": "Plan activation, renewal reminders and changes.",
+  "notif.cat.accountHelp": "Welcome and important account updates.",
+  "notif.cat.announcementsHelp": "Product news and new blog articles.",
+  "notif.cat.adminHelp": "New sign-ups and new paid plans.",
+  "shell.home": "Home",
+  "shell.cards": "Cards",
+  "shell.network": "Network",
+  "shell.followups": "Follow Up",
+  "shell.profile": "Profile",
+  "shell.pipeline": "Relationship Pipeline",
+  "shell.analytics": "Analytics",
+  "shell.share": "Share & QR",
+  "shell.wallet": "Wallet & Export",
+  "shell.subscription": "Subscription",
+  "shell.superAdmin": "Super Admin",
+  "shell.grow": "Grow",
+  "shell.mainNav": "Main navigation",
+  "shell.growthNav": "Growth tools",
+  "shell.primaryNav": "Primary navigation",
+  "shell.secondaryNav": "Secondary navigation",
+  "shell.unlockPro": "Unlock DigiCon Pro",
+  "shell.unlockProBody": "Analytics, relationship pipeline, wallet export and more cards.",
+  "shell.signOut": "Sign out",
+  "shell.openMenu": "Open menu",
+  "shell.menu": "Menu",
+  "dash.planPro": "DigiCon Pro",
+  "dash.planFree": "DigiCon Free",
+  "dash.yourWorkspace": "Your workspace",
+  "dash.waiting.one": "You have 1 follow-up waiting",
+  "dash.waiting.many": "You have {count} follow-ups waiting",
+  "dash.welcome": "Welcome back, {name}",
+  "dash.there": "there",
+  "dash.shareCta": "Share my DigiCon",
+  "dash.quick.aria": "Quick actions",
+  "dash.quick.eyebrow": "Do next",
+  "dash.quick.title": "Quick actions",
+  "dash.quick.createCard": "Create Card",
+  "dash.quick.shareCard": "Share Card",
+  "dash.quick.addContact": "Add Contact",
+  "dash.quick.addFollowup": "Add Follow-up",
+  "dash.quick.viewNetwork": "View Network",
+  "dash.quick.analytics": "Analytics",
+  "dash.glance.aria": "Network at a glance",
+  "dash.glance.eyebrow": "Your network at a glance",
+  "dash.glance.title": "What needs attention",
+  "dash.metric.connections": "Connections",
+  "dash.metric.due": "Follow-ups due",
+  "dash.metric.onSchedule": "All on schedule",
+  "dash.metric.opportunities": "Opportunities",
+  "dash.metric.views": "Card views",
+  "dash.metric.viewsHint": "Across your published cards",
+  "dash.due.aria": "Follow-ups due",
+  "dash.followup.eyebrow": "Follow up",
+  "dash.followup.title": "What should I do next?",
+  "dash.followup.emptyTitle": "You're all caught up.",
+  "dash.followup.emptyBody": "No open follow-ups. Capture a new connection and set the next action while it's fresh.",
+  "dash.overdue": "Overdue",
+  "dash.recent.aria": "Recent relationships",
+  "dash.recent.eyebrow": "Remember",
+  "dash.recent.title": "Recent relationships",
+  "dash.recent.emptyTitle": "You haven't added anyone yet.",
+  "dash.recent.emptyBody": "Every conversation can become a relationship. Start with the last person you met.",
+  "dash.card.aria": "Your DigiCon card",
+  "dash.card.eyebrow": "Identity",
+  "dash.card.title": "Your DigiCon",
+  "dash.card.emptyTitle": "No card yet",
+  "dash.card.emptyBody": "Create your digital identity — it's the entry point to everything else.",
+  "dash.health.active": "Active relationships",
+  "dash.health.quiet": "Going quiet",
+  "dash.health.completed": "Follow-ups completed",
+  "dash.health.aria": "Relationship health",
+  "dash.health.eyebrow": "Grow",
+  "dash.health.title": "Relationship health",
+  "dash.health.openAnalytics": "Open analytics",
+  "dash.health.seePro": "See what Pro unlocks",
+  "fu.filter.open": "Open",
+  "fu.filter.overdue": "Overdue",
+  "fu.filter.completed": "Completed",
+  "fu.filter.all": "All",
+  "fu.capture": "Capture a connection",
+  "fu.emptyBody": "Nothing here right now. Open a relationship and set the next action while the conversation is fresh.",
+  "fu.goNetwork": "Go to my network",
+  "fu.due": "due {date}",
+  "fu.complete": "Complete",
+  "fu.delete": "Delete follow-up {title}",
+  "fu.completedToast": "Follow-up completed",
+  "fu.updateError": "Couldn't update that follow-up.",
+  "fu.removedToast": "Follow-up removed",
+  "dash.metric.newIn30": "{count} new in 30 days",
+  "dash.metric.overdueCount": "{count} overdue",
+  "dash.metric.inPlay": "{amount} in play",
+  "st.updated": "Profile updated",
+  "st.saveError": "Couldn't save your profile. Please try again.",
+  "st.eyebrow": "Account",
+  "st.title": "Profile & settings",
+  "st.profile": "Profile",
+  "st.fullName": "Full name",
+  "st.role": "Role",
+  "st.company": "Company",
+  "st.phone": "Phone",
+  "st.goal": "Primary networking goal",
+  "st.photo": "Profile photo URL",
+  "st.links": "Website and social media",
+  "st.linksHint": "Web addresses only (https://…). You can add up to {max} social links.",
+  "st.website": "Website",
+  "st.socials": "Social media links",
+  "st.site": "Site",
+  "st.profileUrl": "Profile URL",
+  "st.addSocial": "Add social link",
+  "st.removeSocial": "Remove {name} link",
+  "st.thisLink": "this",
+  "st.plan": "Plan",
+  "st.planEyebrow": "Subscription",
+  "st.planTitle": "Your plan",
+  "st.onPlan": "You're on the {plan} plan.",
+  "st.unlockedUntil": "All growth features are unlocked until {date}.",
+  "st.unlocked": "All growth features are unlocked.",
+  "st.freeNote": "Core DigiCon is yours to keep — upgrade when it becomes infrastructure.",
+  "st.billingLink": "Subscription & billing",
+  "st.upgrade": "Upgrade to Pro",
+  "st.privacy": "Privacy",
+  "st.privacyTitle": "What's public, what's private",
+  "st.privacyBody": "Your published card shows only your identity details. Relationship notes, follow-ups, opportunity values and interaction history are never exposed through a public card URL.",
+  "st.cardVisibility": "Manage card visibility",
+  "st.save": "Save profile",
+  "st.saving": "Saving…",
+} satisfies Record<string, string>;
+
+export type TranslationKey = keyof typeof en;
+
 
 const fil: Record<TranslationKey, string> = {
   ...en,
@@ -743,12 +700,216 @@ const fil: Record<TranslationKey, string> = {
   'common.search': 'Maghanap',
   'common.all': 'Lahat',
   'common.close': 'Isara',
+
+  // Notifications
+  'notif.generic.title': 'May bago kang update',
+  'notif.connection.new.title': 'Nakipag-connect sa iyo si {name}',
+  'notif.connection.new.bodyDefault': 'Ibinahagi nila ang kanilang detalye mula sa iyong DigiCon card.',
+  'notif.connection.nudge.title': 'Mag-follow up kay {name} habang sariwa pa',
+  'notif.connection.nudge.body': 'Magplano ng follow-up para hindi lumamig ang koneksyong ito.',
+  'notif.followups.due.one': 'May 1 follow-up ka ngayong araw',
+  'notif.followups.due.many': 'May {count} follow-up ka ngayong araw',
+  'notif.followups.overdue.one': 'May 1 follow-up na lampas na sa takdang araw',
+  'notif.followups.overdue.many': 'May {count} follow-up na lampas na sa takdang araw',
+  'notif.followups.body': 'Buksan ang Follow Up para makita ang mga ito.',
+  'notif.billing.activated.title': 'Aktibo na ang iyong {plan} plan',
+  'notif.billing.activated.body': 'Aktibo hanggang {date}.',
+  'notif.billing.activated.bodyOpen': 'Gamitin ang lahat ng feature ng {plan}.',
+  'notif.billing.expiring.one': 'Magtatapos bukas ang iyong {plan} plan',
+  'notif.billing.expiring.many': 'Magtatapos ang iyong {plan} plan sa loob ng {days} araw',
+  'notif.billing.expiring.body': 'Mag-renew para manatili ang mga feature ng {plan}.',
+  'notif.billing.expired.title': 'Natapos na ang iyong {plan} plan',
+  'notif.billing.expired.body': 'Nasa Free plan ka na ngayon. Ligtas ang iyong mga koneksyon.',
+  'notif.billing.changed.title': 'Pinalitan ang iyong plan sa {plan}',
+  'notif.billing.changed.body': 'In-update ng isang DigiCon admin ang iyong plan.',
+  'notif.account.welcome.title': 'Maligayang pagdating sa DigiCon',
+  'notif.account.welcome.body': 'Ibahagi ang iyong card para magsimulang makakuha ng mga koneksyon.',
+  'notif.blog.published.title': 'Bago sa blog',
+  'notif.blog.published.bodyDefault': 'May bagong artikulo.',
+  'notif.admin.signup.title': 'Bagong user: {name}',
+  'notif.admin.signup.body': 'May bagong sumali sa DigiCon.',
+  'notif.admin.paid.title': 'Nag-upgrade si {name} sa {plan}',
+  'notif.admin.paid.body': 'May nagsimulang bagong bayad na plan.',
+  'notif.someone': 'May isang tao',
+  'notif.plan.pro': 'Pro',
+  'notif.plan.business': 'Business',
+  'notif.plan.free': 'Free',
+  "notif.view": "Tingnan",
+  "notif.title": "Mga Notification",
+  "notif.subtitle": "Mga update tungkol sa iyong mga koneksyon, follow-up at account.",
+  "notif.bellLabel": "Mga Notification",
+  "notif.bellLabelUnread": "Mga Notification, {count} hindi pa nababasa",
+  "notif.markAllRead": "Markahang nabasa lahat",
+  "notif.markRead": "Markahang nabasa",
+  "notif.seeAll": "Tingnan lahat ng notification",
+  "notif.empty": "Wala kang bagong update",
+  "notif.emptyBody": "Dito lalabas ang mga bagong koneksyon, paalala sa follow-up at update sa account.",
+  "notif.loadError": "Hindi ma-load ang mga notification. Pakisubukang muli.",
+  "notif.filter.all": "Lahat",
+  "notif.filter.unread": "Hindi pa nababasa",
+  "notif.group.today": "Ngayong araw",
+  "notif.group.earlier": "Mas maaga",
+  "notif.delete": "Burahin ang notification",
+  "notif.cat.connections": "Mga Koneksyon",
+  "notif.cat.followups": "Mga Follow-up",
+  "notif.cat.billing": "Billing",
+  "notif.cat.account": "Account",
+  "notif.cat.announcements": "Mga Anunsyo",
+  "notif.cat.admin": "Mga alerto ng admin",
+  "notif.justNow": "Ngayon lang",
+  "settings.system": "System",
+  "settings.themeHelp": "Sinusunod ng System ang light o dark na setting ng iyong device.",
+  "settings.languageHelp": "Gagamitin sa buong DigiCon, pati sa iyong mga notification.",
+  "settings.notificationsHelp": "Piliin kung ano ang ipapaalam sa iyo ng DigiCon. Palagi mong matatanggap ang mga update sa billing at account.",
+  "settings.alwaysOn": "Palaging naka-on",
+  "settings.prefsSaved": "Na-save ang mga kagustuhan",
+  "settings.prefsError": "Hindi ma-save ang iyong mga kagustuhan. Pakisubukang muli.",
+  "notif.cat.connectionsHelp": "Kapag may nagbahagi ng detalye mula sa iyong card, at mga paalala na mag-follow up.",
+  "notif.cat.followupsHelp": "Buod tuwing umaga ng mga follow-up na due ngayon at lampas na.",
+  "notif.cat.billingHelp": "Pag-activate ng plan, paalala sa renewal at mga pagbabago.",
+  "notif.cat.accountHelp": "Pagbati at mahahalagang update sa account.",
+  "notif.cat.announcementsHelp": "Balita tungkol sa produkto at mga bagong artikulo sa blog.",
+  "notif.cat.adminHelp": "Mga bagong sign-up at bagong bayad na plan.",
+  "shell.home": "Home",
+  "shell.cards": "Mga Card",
+  "shell.network": "Network",
+  "shell.followups": "Follow Up",
+  "shell.profile": "Profile",
+  "shell.pipeline": "Relationship Pipeline",
+  "shell.analytics": "Analytics",
+  "shell.share": "Ibahagi at QR",
+  "shell.wallet": "Wallet at Export",
+  "shell.subscription": "Subscription",
+  "shell.superAdmin": "Super Admin",
+  "shell.grow": "Palaguin",
+  "shell.mainNav": "Pangunahing navigation",
+  "shell.growthNav": "Mga tool sa paglago",
+  "shell.primaryNav": "Pangunahing navigation",
+  "shell.secondaryNav": "Karagdagang navigation",
+  "shell.unlockPro": "I-unlock ang DigiCon Pro",
+  "shell.unlockProBody": "Analytics, relationship pipeline, wallet export at mas maraming card.",
+  "shell.signOut": "Mag-sign out",
+  "shell.openMenu": "Buksan ang menu",
+  "shell.menu": "Menu",
+  "dash.planPro": "DigiCon Pro",
+  "dash.planFree": "DigiCon Free",
+  "dash.yourWorkspace": "Ang iyong workspace",
+  "dash.waiting.one": "May 1 follow-up na naghihintay",
+  "dash.waiting.many": "May {count} follow-up na naghihintay",
+  "dash.welcome": "Maligayang pagbabalik, {name}",
+  "dash.there": "kaibigan",
+  "dash.shareCta": "Ibahagi ang aking DigiCon",
+  "dash.quick.aria": "Mabilisang aksyon",
+  "dash.quick.eyebrow": "Gawin susunod",
+  "dash.quick.title": "Mabilisang aksyon",
+  "dash.quick.createCard": "Gumawa ng Card",
+  "dash.quick.shareCard": "Ibahagi ang Card",
+  "dash.quick.addContact": "Magdagdag ng Contact",
+  "dash.quick.addFollowup": "Magdagdag ng Follow-up",
+  "dash.quick.viewNetwork": "Tingnan ang Network",
+  "dash.quick.analytics": "Analytics",
+  "dash.glance.aria": "Buod ng network",
+  "dash.glance.eyebrow": "Buod ng iyong network",
+  "dash.glance.title": "Ano ang kailangang asikasuhin",
+  "dash.metric.connections": "Mga Koneksyon",
+  "dash.metric.due": "Mga follow-up na due",
+  "dash.metric.onSchedule": "Lahat ay nasa iskedyul",
+  "dash.metric.opportunities": "Mga Oportunidad",
+  "dash.metric.views": "Views ng card",
+  "dash.metric.viewsHint": "Sa lahat ng na-publish mong card",
+  "dash.due.aria": "Mga follow-up na due",
+  "dash.followup.eyebrow": "Follow up",
+  "dash.followup.title": "Ano ang susunod kong gagawin?",
+  "dash.followup.emptyTitle": "Wala kang naiwang gawain.",
+  "dash.followup.emptyBody": "Walang bukas na follow-up. Kumuha ng bagong koneksyon at itakda ang susunod na hakbang habang sariwa pa.",
+  "dash.overdue": "Lampas na",
+  "dash.recent.aria": "Mga bagong relasyon",
+  "dash.recent.eyebrow": "Tandaan",
+  "dash.recent.title": "Mga bagong relasyon",
+  "dash.recent.emptyTitle": "Wala ka pang naidadagdag.",
+  "dash.recent.emptyBody": "Bawat usapan ay puwedeng maging relasyon. Magsimula sa huling taong nakilala mo.",
+  "dash.card.aria": "Ang iyong DigiCon card",
+  "dash.card.eyebrow": "Pagkakakilanlan",
+  "dash.card.title": "Ang iyong DigiCon",
+  "dash.card.emptyTitle": "Wala pang card",
+  "dash.card.emptyBody": "Gawin ang iyong digital na pagkakakilanlan — dito nagsisimula ang lahat.",
+  "dash.health.active": "Aktibong relasyon",
+  "dash.health.quiet": "Tumatahimik",
+  "dash.health.completed": "Natapos na follow-up",
+  "dash.health.aria": "Kalusugan ng relasyon",
+  "dash.health.eyebrow": "Palaguin",
+  "dash.health.title": "Kalusugan ng relasyon",
+  "dash.health.openAnalytics": "Buksan ang analytics",
+  "dash.health.seePro": "Tingnan ang mabubuksan ng Pro",
+  "fu.filter.open": "Bukas",
+  "fu.filter.overdue": "Lampas na",
+  "fu.filter.completed": "Tapos na",
+  "fu.filter.all": "Lahat",
+  "fu.capture": "Kumuha ng koneksyon",
+  "fu.emptyBody": "Wala pa rito ngayon. Magbukas ng relasyon at itakda ang susunod na hakbang habang sariwa pa ang usapan.",
+  "fu.goNetwork": "Pumunta sa aking network",
+  "fu.due": "due {date}",
+  "fu.complete": "Tapusin",
+  "fu.delete": "Burahin ang follow-up na {title}",
+  "fu.completedToast": "Natapos ang follow-up",
+  "fu.updateError": "Hindi ma-update ang follow-up na iyon.",
+  "fu.removedToast": "Natanggal ang follow-up",
+  "dash.metric.newIn30": "{count} bago sa nakaraang 30 araw",
+  "dash.metric.overdueCount": "{count} lampas na",
+  "dash.metric.inPlay": "{amount} na nakataya",
+  "st.updated": "Na-update ang profile",
+  "st.saveError": "Hindi ma-save ang iyong profile. Pakisubukang muli.",
+  "st.eyebrow": "Account",
+  "st.title": "Profile at settings",
+  "st.profile": "Profile",
+  "st.fullName": "Buong pangalan",
+  "st.role": "Posisyon",
+  "st.company": "Kumpanya",
+  "st.phone": "Telepono",
+  "st.goal": "Pangunahing layunin sa networking",
+  "st.photo": "URL ng profile photo",
+  "st.links": "Website at social media",
+  "st.linksHint": "Web address lang (https://…). Puwede kang magdagdag ng hanggang {max} social link.",
+  "st.website": "Website",
+  "st.socials": "Mga social media link",
+  "st.site": "Site",
+  "st.profileUrl": "URL ng profile",
+  "st.addSocial": "Magdagdag ng social link",
+  "st.removeSocial": "Tanggalin ang link na {name}",
+  "st.thisLink": "ito",
+  "st.plan": "Plan",
+  "st.planEyebrow": "Subscription",
+  "st.planTitle": "Ang iyong plan",
+  "st.onPlan": "Ikaw ay nasa {plan} plan.",
+  "st.unlockedUntil": "Bukas ang lahat ng growth feature hanggang {date}.",
+  "st.unlocked": "Bukas ang lahat ng growth feature.",
+  "st.freeNote": "Sa iyo ang pangunahing DigiCon — mag-upgrade kapag naging mahalagang bahagi na ito ng trabaho mo.",
+  "st.billingLink": "Subscription at billing",
+  "st.upgrade": "Mag-upgrade sa Pro",
+  "st.privacy": "Privacy",
+  "st.privacyTitle": "Ano ang pampubliko, ano ang pribado",
+  "st.privacyBody": "Ang na-publish mong card ay nagpapakita lang ng iyong mga detalye ng pagkakakilanlan. Hindi kailanman lalabas sa pampublikong card URL ang mga tala sa relasyon, follow-up, halaga ng oportunidad at kasaysayan ng interaksyon.",
+  "st.cardVisibility": "Pamahalaan ang visibility ng card",
+  "st.save": "I-save ang profile",
+  "st.saving": "Sine-save…",
 };
 
 const translations: Record<Language, Record<TranslationKey, string>> = { en, fil };
 
-export function translate(key: TranslationKey, lang: Language = 'en'): string {
-  return translations[lang][key] || translations.en[key] || key;
+/** Test hook: the English keys and a Filipino lookup, for the completeness test. */
+export function __dictionaryForTests() {
+  return { enKeys: Object.keys(en) as TranslationKey[], filPhrase: (k: TranslationKey) => fil[k] };
+}
+
+export type TranslateVars = Record<string, string | number>;
+export type Translate = (key: TranslationKey, vars?: TranslateVars) => string;
+
+/** Looks up a phrase (falling back to English, then the key) and fills `{name}` placeholders. */
+export function translate(key: TranslationKey, lang: Language = 'en', vars?: TranslateVars): string {
+  const phrase = translations[lang]?.[key] || translations.en[key] || key;
+  if (!vars) return phrase;
+  return phrase.replace(/\{(\w+)\}/g, (match, name: string) =>
+    vars[name] === undefined || vars[name] === null ? match : String(vars[name]));
 }
 
 export const regions = [

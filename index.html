@@ -18,6 +18,28 @@
 
     <!-- PWA -->
     <meta name="theme-color" content="#050b1c" />
+    <script>
+      // Set the theme before first paint (no dark flash for light-mode users).
+      // Only signed-in app pages follow the user's choice; the marketing pages
+      // and public cards keep the dark DigiCon look. Mirrors ThemeProvider.
+      (function () {
+        try {
+          // Same list as APP_SECTIONS in src/lib/appPaths.ts (a test keeps them equal).
+          var sections = "dashboard|cards|share|contacts|followups|notifications|crm|analytics|wallet|landing-pwa|settings|billing|checkout|payment|admin";
+          var base = "%BASE_URL%".replace(/\/$/, "");
+          var path = location.pathname.indexOf(base + "/") === 0 ? location.pathname.slice(base.length) : location.pathname;
+          if (!new RegExp("^/(" + sections + ")(/|$)").test(path)) return;
+          var t = localStorage.getItem("digicon-theme") || "system";
+          var light = t === "light" || (t === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+          if (light) {
+            var root = document.documentElement;
+            root.classList.remove("dark");
+            root.classList.add("light");
+            root.style.colorScheme = "light";
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

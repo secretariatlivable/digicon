@@ -7,6 +7,7 @@
 
 import type { AuthUser } from "@/lib/auth";
 import type { PlanId } from "@/lib/supabase";
+import type { NotificationPrefs, ThemeChoice } from "@/types";
 
 export type MeResponse = {
   id: string;
@@ -24,6 +25,9 @@ export type MeResponse = {
   website?: string;
   socials?: { label: string; url: string }[];
   plan_expires_at?: string | null;
+  language?: "en" | "fil";
+  theme?: ThemeChoice;
+  notification_prefs?: NotificationPrefs;
 };
 
 export type AccountState = {
@@ -70,6 +74,9 @@ export function toAccountState(me: MeResponse | null): AccountState {
       website: me.website ?? "",
       socials: me.socials ?? [],
       plan_expires_at: me.plan_expires_at ?? null,
+      language: me.language ?? "en",
+      theme: me.theme ?? "system",
+      notification_prefs: me.notification_prefs ?? {},
     },
     plan,
     isPaid,

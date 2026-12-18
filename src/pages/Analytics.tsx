@@ -88,7 +88,7 @@ export default function Analytics() {
                     <CartesianGrid stroke="#1d3255" vertical={false} />
                     <XAxis dataKey="label" stroke="#93a7c7" fontSize={12} />
                     <YAxis stroke="#93a7c7" fontSize={12} allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: "#0b1730", border: "1px solid #1d3255", borderRadius: 12 }} />
+                    <Tooltip contentStyle={{ background: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)", borderRadius: 12 }} />
                     <Area type="monotone" dataKey="connections" stroke="#38bdf8" fill="url(#grad-conn)" strokeWidth={2} />
                     <Area type="monotone" dataKey="followups" stroke="#f0b429" fill="transparent" strokeWidth={2} />
                   </AreaChart>
@@ -104,7 +104,7 @@ export default function Analytics() {
                     <CartesianGrid stroke="#1d3255" horizontal={false} />
                     <XAxis type="number" stroke="#93a7c7" fontSize={12} allowDecimals={false} />
                     <YAxis type="category" dataKey="event" stroke="#93a7c7" fontSize={10} width={120} />
-                    <Tooltip contentStyle={{ background: "#0b1730", border: "1px solid #1d3255", borderRadius: 12 }} />
+                    <Tooltip contentStyle={{ background: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)", borderRadius: 12 }} />
                     <Bar dataKey="count" fill="#2f7dff" radius={[0, 6, 6, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
