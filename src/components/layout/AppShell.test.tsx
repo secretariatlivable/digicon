@@ -9,6 +9,7 @@ const auth = { user: { name: "Test User", avatar_url: "", email: "t@x.ph" }, isA
 
 vi.mock("@/lib/auth", () => ({ useAuth: () => auth }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ endSession: async () => {} }) }));
+vi.mock("@/components/notifications/NotificationBell", () => ({ NotificationBell: () => null }));
 
 const { default: AppShell } = await import("@/components/layout/AppShell");
 
