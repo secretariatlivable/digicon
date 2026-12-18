@@ -72,6 +72,26 @@ CREATE INDEX IF NOT EXISTS notifications_user_created_idx
 CREATE INDEX IF NOT EXISTS notifications_unread_idx
   ON public.notifications (user_id) WHERE read_at IS NULL;
 
+/*
+ * Which scheduled notifications were already sent, kept apart from the rows
+ * people can delete: deleting a notification must not make the daily job send
+ * it again. Only definer functions touch it (RLS on, no policies, no grants).
+ */
+CREATE TABLE IF NOT EXISTS public.notification_dedupe (
+  user_id    uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  dedupe_key text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, dedupe_key)
+);
+ALTER TABLE public.notification_dedupe ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.notification_dedupe FROM anon, authenticated;
+GRANT ALL ON public.notification_dedupe TO service_role;
+
+-- Rows created before the ledger existed count as sent.
+INSERT INTO public.notification_dedupe (user_id, dedupe_key, created_at)
+SELECT user_id, dedupe_key, created_at FROM public.notifications WHERE dedupe_key IS NOT NULL
+ON CONFLICT DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS public.announcements (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title       text NOT NULL,
@@ -175,6 +195,16 @@ BEGIN
   IF p_category NOT IN ('billing', 'account') THEN
     SELECT notification_prefs INTO v_prefs FROM public.profiles WHERE id = p_user;
     IF coalesce(v_prefs ->> p_category, 'true') = 'false' THEN
+      RETURN NULL;
+    END IF;
+  END IF;
+
+  -- A scheduled notification is sent at most once, even if the user deleted it since.
+  IF p_dedupe IS NOT NULL THEN
+    INSERT INTO public.notification_dedupe (user_id, dedupe_key)
+    VALUES (p_user, p_dedupe)
+    ON CONFLICT DO NOTHING;
+    IF NOT FOUND THEN
       RETURN NULL;
     END IF;
   END IF;
@@ -482,6 +512,8 @@ BEGIN
   DELETE FROM public.notifications
    WHERE read_at IS NOT NULL AND created_at < now() - interval '90 days';
   GET DIAGNOSTICS v_purged = ROW_COUNT;
+  -- Every scheduled window is 30 days or shorter, so older ledger entries can go.
+  DELETE FROM public.notification_dedupe WHERE created_at < now() - interval '120 days';
 
   RETURN jsonb_build_object('followups_due', v_due, 'followups_overdue', v_overdue,
     'nudges', v_nudge, 'expiring', v_expire, 'expired', v_ended, 'purged', v_purged);

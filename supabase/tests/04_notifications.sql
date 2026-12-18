@@ -18,6 +18,7 @@ SELECT slug AS card_slug FROM business_cards WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa
 -- A clean slate: earlier files may have produced notifications.
 UPDATE profiles SET role = 'owner' WHERE id = '11111111-1111-4111-8111-111111111111';
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 
 -- User 6 becomes a super admin through the normal sign-up path.
 INSERT INTO digicon_super_admins (email) VALUES ('boss@example.com') ON CONFLICT DO NOTHING;
@@ -38,6 +39,7 @@ SELECT test.ok(
 );
 
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 
 /* ------------------------------------------------------------------ */
 /*  1. Public card capture → connection.new                            */
@@ -134,6 +136,7 @@ SELECT test.ok(
 
 UPDATE profiles SET notification_prefs = '{}'::jsonb;
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 
 /* ------------------------------------------------------------------ */
 /*  4. Daily job: follow-up digests, nudges, plan expiry, retention     */
@@ -163,6 +166,7 @@ DELETE FROM followups WHERE relationship_id IN
 UPDATE profiles SET plan = 'pro', plan_expires_at = now() + interval '5 days'
  WHERE id = '11111111-1111-4111-8111-111111111111';
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 
 -- An old read notification and an old unread one (only the read one is cleaned up).
 INSERT INTO notifications (user_id, kind, category, read_at, created_at) VALUES
@@ -239,8 +243,10 @@ SELECT test.ok(
 /* ------------------------------------------------------------------ */
 
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '22222222-2222-4222-8222-222222222222';
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 
 -- A paid checkout (the webhook path) starts a plan.
 INSERT INTO payment_transactions (session_id, user_id, plan_id, amount, currency)
@@ -278,6 +284,7 @@ SELECT test.ok(
 
 UPDATE profiles SET onboarded = false WHERE id = '22222222-2222-4222-8222-222222222222';
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 UPDATE profiles SET onboarded = true WHERE id = '22222222-2222-4222-8222-222222222222';
 SELECT test.ok(
   'account.welcome: finishing onboarding sends a welcome',
@@ -290,6 +297,7 @@ SELECT test.ok(
 /* ------------------------------------------------------------------ */
 
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
 SET ROLE authenticated;
 SELECT test.must_fail(
@@ -301,6 +309,7 @@ RESET ROLE;
 -- User 1 on Pro, user 2 free.
 UPDATE profiles SET plan = 'pro', plan_expires_at = NULL WHERE id = '11111111-1111-4111-8111-111111111111';
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 
 SELECT set_config('request.jwt.claim.sub', '66666666-6666-4666-8666-666666666666', false);
 SET ROLE authenticated;
@@ -333,6 +342,7 @@ RESET ROLE;
 /* ------------------------------------------------------------------ */
 
 DELETE FROM notifications;
+DELETE FROM notification_dedupe;  -- test reset: forget what was sent too
 INSERT INTO blog_posts (id, slug, title, excerpt, body, published)
 VALUES ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'notify-test-post', 'Notify test post', '', 'Body', true)
 ON CONFLICT (id) DO NOTHING;
@@ -352,4 +362,28 @@ SELECT test.ok(
 
 DELETE FROM blog_posts WHERE id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', false);
+
+/* ------------------------------------------------------------------ */
+/*  9. Deleting a notification is final                                */
+/* ------------------------------------------------------------------ */
+
+DELETE FROM notifications WHERE user_id = '22222222-2222-4222-8222-222222222222';
+UPDATE profiles SET plan = 'pro', plan_expires_at = now() - interval '2 hours'
+ WHERE id = '22222222-2222-4222-8222-222222222222';
+SELECT public.digicon_run_daily_notifications();
+
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+SET ROLE authenticated;
+DELETE FROM notifications WHERE kind = 'billing.expired';
+RESET ROLE;
+
+SELECT public.digicon_run_daily_notifications();
+SELECT test.ok(
+  'delete: a deleted scheduled notification is not re-created by the next daily run',
+  (SELECT count(*) = 0 FROM notifications
+    WHERE user_id = '22222222-2222-4222-8222-222222222222' AND kind = 'billing.expired')
+);
+
+UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '22222222-2222-4222-8222-222222222222';
 SELECT set_config('request.jwt.claim.sub', '', false);
