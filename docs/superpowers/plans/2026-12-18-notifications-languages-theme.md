@@ -34,7 +34,7 @@
 ### Task 1: Database — notifications, triggers, daily job, announcements
 
 **Files:**
-- Create: `supabase/migrations/20261218020000_notifications.sql`
+- Create: `supabase/migrations/20261218030000_notifications.sql`
 - Create: `supabase/tests/04_notifications.sql`
 
 **Interfaces:**
