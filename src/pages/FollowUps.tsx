@@ -8,16 +8,19 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiDelete, apiGet, apiPatch } from "@/lib/api";
 import type { FollowUp } from "@/types";
+import type { TranslationKey } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18nContext";
 import { AddContactDialog } from "@/pages/Contacts";
 
-const FILTERS = [
-  { id: "open", label: "Open" },
-  { id: "overdue", label: "Overdue" },
-  { id: "Completed", label: "Completed" },
-  { id: "all", label: "All" },
+const FILTERS: { id: string; labelKey: TranslationKey }[] = [
+  { id: "open", labelKey: "fu.filter.open" },
+  { id: "overdue", labelKey: "fu.filter.overdue" },
+  { id: "Completed", labelKey: "fu.filter.completed" },
+  { id: "all", labelKey: "fu.filter.all" },
 ];
 
 export default function FollowUps() {
+  const { t } = useI18n();
   const [params] = useSearchParams();
   const qc = useQueryClient();
   const [filter, setFilter] = useState("open");
@@ -35,16 +38,16 @@ export default function FollowUps() {
     mutationFn: (id: string) => apiPatch<FollowUp>(`/followups/${id}`, { status: "Completed" }),
     onSuccess: () => {
       invalidate();
-      toast.success("Follow-up completed");
+      toast.success(t("fu.completedToast"));
     },
-    onError: () => toast.error("Couldn't update that follow-up."),
+    onError: () => toast.error(t("fu.updateError")),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => apiDelete(`/followups/${id}`),
     onSuccess: () => {
       invalidate();
-      toast.success("Follow-up removed");
+      toast.success(t("fu.removedToast"));
     },
   });
 
@@ -58,11 +61,11 @@ export default function FollowUps() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <SectionHeading
-        eyebrow="Follow up"
-        title="What should I do next?"
+        eyebrow={t("dash.followup.eyebrow")}
+        title={t("dash.followup.title")}
         action={
           <Button size="sm" variant="outline" onClick={() => setAddOpen(true)} data-testid="followups-add-contact">
-            Capture a connection
+            {t("fu.capture")}
           </Button>
         }
         testId="followups-heading"
@@ -72,7 +75,7 @@ export default function FollowUps() {
         <TabsList variant="line">
           {FILTERS.map((f) => (
             <TabsTrigger key={f.id} value={f.id} data-testid={`followups-filter-${f.id.toLowerCase()}`}>
-              {f.label}
+              {t(f.labelKey)}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -83,11 +86,11 @@ export default function FollowUps() {
       {list.data && items.length === 0 && (
         <EmptyState
           icon={<ListChecks className="h-5 w-5" />}
-          title="You're all caught up."
-          body="Nothing here right now. Open a relationship and set the next action while the conversation is fresh."
+          title={t("dash.followup.emptyTitle")}
+          body={t("fu.emptyBody")}
           action={
             <Link to="/contacts" className="text-sm text-sky hover:underline" data-testid="followups-empty-cta">
-              Go to my network
+              {t("fu.goNetwork")}
             </Link>
           }
           testId="followups-empty"
@@ -108,20 +111,20 @@ export default function FollowUps() {
                 data-testid={`followup-contact-${f.id}`}
               >
                 {f.contact_name}
-                {f.contact_company ? ` · ${f.contact_company}` : ""} · {f.kind} · due {f.due_date}
+                {f.contact_company ? ` · ${f.contact_company}` : ""} · {f.kind} · {t("fu.due", { date: f.due_date })}
               </Link>
             </div>
             <StatusBadge status={f.overdue ? "Overdue" : f.status} testId={`followup-status-${f.id}`} />
             {f.status !== "Completed" && (
               <Button size="sm" onClick={() => complete.mutate(f.id)} data-testid={`followup-complete-${f.id}`}>
                 <CheckCircle2 className="mr-1.5 h-4 w-4" aria-hidden />
-                Complete
+                {t("fu.complete")}
               </Button>
             )}
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Delete follow-up ${f.title}`}
+              aria-label={t("fu.delete", { title: f.title })}
               onClick={() => remove.mutate(f.id)}
               data-testid={`followup-delete-${f.id}`}
             >

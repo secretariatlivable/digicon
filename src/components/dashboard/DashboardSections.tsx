@@ -25,42 +25,45 @@ import {
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { DashboardSummary, DigitalCard, FollowUp, Relationship } from "@/types";
+import { useI18n } from "@/lib/i18nContext";
 
 export function QuickActions() {
+  const { t } = useI18n();
   return (
-    <section aria-label="Quick actions">
-      <SectionHeading eyebrow="Do next" title="Quick actions" testId="dashboard-quick-actions-heading" />
+    <section aria-label={t("dash.quick.aria")}>
+      <SectionHeading eyebrow={t("dash.quick.eyebrow")} title={t("dash.quick.title")} testId="dashboard-quick-actions-heading" />
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-        <QuickAction icon={<PlusCircle className="h-4 w-4" />} label="Create Card" to="/cards/new" testId="quick-create-card" />
-        <QuickAction icon={<Share2 className="h-4 w-4" />} label="Share Card" to="/share" testId="quick-share-card" />
-        <QuickAction icon={<UserPlus className="h-4 w-4" />} label="Add Contact" to="/contacts?new=1" testId="quick-add-contact" />
-        <QuickAction icon={<CalendarClock className="h-4 w-4" />} label="Add Follow-up" to="/followups?new=1" testId="quick-add-followup" />
-        <QuickAction icon={<Users className="h-4 w-4" />} label="View Network" to="/contacts" testId="quick-view-network" />
-        <QuickAction icon={<BarChart3 className="h-4 w-4" />} label="Analytics" to="/analytics" testId="quick-view-analytics" />
+        <QuickAction icon={<PlusCircle className="h-4 w-4" />} label={t("dash.quick.createCard")} to="/cards/new" testId="quick-create-card" />
+        <QuickAction icon={<Share2 className="h-4 w-4" />} label={t("dash.quick.shareCard")} to="/share" testId="quick-share-card" />
+        <QuickAction icon={<UserPlus className="h-4 w-4" />} label={t("dash.quick.addContact")} to="/contacts?new=1" testId="quick-add-contact" />
+        <QuickAction icon={<CalendarClock className="h-4 w-4" />} label={t("dash.quick.addFollowup")} to="/followups?new=1" testId="quick-add-followup" />
+        <QuickAction icon={<Users className="h-4 w-4" />} label={t("dash.quick.viewNetwork")} to="/contacts" testId="quick-view-network" />
+        <QuickAction icon={<BarChart3 className="h-4 w-4" />} label={t("dash.quick.analytics")} to="/analytics" testId="quick-view-analytics" />
       </div>
     </section>
   );
 }
 
 export function AttentionMetrics({ query }: { query: UseQueryResult<DashboardSummary> }) {
+  const { t } = useI18n();
   const s = query.data;
   return (
-    <section aria-label="Network at a glance">
-      <SectionHeading eyebrow="Your network at a glance" title="What needs attention" testId="dashboard-metrics-heading" />
+    <section aria-label={t("dash.glance.aria")}>
+      <SectionHeading eyebrow={t("dash.glance.eyebrow")} title={t("dash.glance.title")} testId="dashboard-metrics-heading" />
       {query.isLoading && <LoadingState testId="dashboard-metrics-loading" />}
       {query.isError && <ErrorState testId="dashboard-metrics-error" />}
       {s && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <MetricCard label="Connections" value={s.connections} hint={`${s.new_connections_30d} new in 30 days`} testId="metric-connections" />
+          <MetricCard label={t("dash.metric.connections")} value={s.connections} hint={t("dash.metric.newIn30", { count: s.new_connections_30d })} testId="metric-connections" />
           <MetricCard
-            label="Follow-ups due"
+            label={t("dash.metric.due")}
             value={s.followups_due}
-            hint={s.followups_overdue > 0 ? `${s.followups_overdue} overdue` : "All on schedule"}
+            hint={s.followups_overdue > 0 ? t("dash.metric.overdueCount", { count: s.followups_overdue }) : t("dash.metric.onSchedule")}
             tone={s.followups_overdue > 0 ? "danger" : "cyan"}
             testId="metric-followups-due"
           />
-          <MetricCard label="Opportunities" value={s.opportunities} hint={`$${s.opportunity_value.toLocaleString()} in play`} tone="gold" testId="metric-opportunities" />
-          <MetricCard label="Card views" value={s.card_views} hint="Across your published cards" tone="cyan" testId="metric-card-views" />
+          <MetricCard label={t("dash.metric.opportunities")} value={s.opportunities} hint={t("dash.metric.inPlay", { amount: `$${s.opportunity_value.toLocaleString()}` })} tone="gold" testId="metric-opportunities" />
+          <MetricCard label={t("dash.metric.views")} value={s.card_views} hint={t("dash.metric.viewsHint")} tone="cyan" testId="metric-card-views" />
         </div>
       )}
     </section>
@@ -68,12 +71,13 @@ export function AttentionMetrics({ query }: { query: UseQueryResult<DashboardSum
 }
 
 export function FollowUpsPanel({ query }: { query: UseQueryResult<FollowUp[]> }) {
+  const { t } = useI18n();
   const open = (query.data ?? []).filter((f) => f.status !== "Completed").slice(0, 4);
   return (
-    <section className="glass rounded-xl p-5" aria-label="Follow-ups due">
+    <section className="glass rounded-xl p-5" aria-label={t("dash.due.aria")}>
       <SectionHeading
-        eyebrow="Follow up"
-        title="What should I do next?"
+        eyebrow={t("dash.followup.eyebrow")}
+        title={t("dash.followup.title")}
         action={
           <Link to="/followups" className="dense text-sm text-sky hover:underline" data-testid="dashboard-followups-link">
             View all
@@ -84,8 +88,8 @@ export function FollowUpsPanel({ query }: { query: UseQueryResult<FollowUp[]> })
       {query.isError && <ErrorState testId="dashboard-followups-error" />}
       {query.data && open.length === 0 && (
         <EmptyState
-          title="You're all caught up."
-          body="No open follow-ups. Capture a new connection and set the next action while it's fresh."
+          title={t("dash.followup.emptyTitle")}
+          body={t("dash.followup.emptyBody")}
           action={
             <Link to="/contacts?new=1" className={buttonVariants({ size: "sm" })} data-testid="dashboard-empty-add-contact">
               Add Your First Connection
@@ -107,7 +111,7 @@ export function FollowUpsPanel({ query }: { query: UseQueryResult<FollowUp[]> })
                 <p className="truncate text-sm font-medium">{f.title}</p>
                 <p className="dense truncate text-xs text-muted-foreground">
                   {f.contact_name}
-                  {f.contact_company ? ` · ${f.contact_company}` : ""} · due {f.due_date}
+                  {f.contact_company ? ` · ${f.contact_company}` : ""} · {t("fu.due", { date: f.due_date })}
                 </p>
               </div>
               <StatusBadge status={f.overdue ? "Overdue" : f.status} />
@@ -120,12 +124,13 @@ export function FollowUpsPanel({ query }: { query: UseQueryResult<FollowUp[]> })
 }
 
 export function RecentRelationshipsPanel({ query }: { query: UseQueryResult<Relationship[]> }) {
+  const { t } = useI18n();
   const recent = (query.data ?? []).slice(0, 4);
   return (
-    <section className="glass rounded-xl p-5" aria-label="Recent relationships">
+    <section className="glass rounded-xl p-5" aria-label={t("dash.recent.aria")}>
       <SectionHeading
-        eyebrow="Remember"
-        title="Recent relationships"
+        eyebrow={t("dash.recent.eyebrow")}
+        title={t("dash.recent.title")}
         action={
           <Link to="/contacts" className="dense text-sm text-sky hover:underline" data-testid="dashboard-contacts-link">
             Open network
@@ -135,8 +140,8 @@ export function RecentRelationshipsPanel({ query }: { query: UseQueryResult<Rela
       {query.isError && <ErrorState testId="dashboard-contacts-error" />}
       {query.data && recent.length === 0 && (
         <EmptyState
-          title="You haven't added anyone yet."
-          body="Every conversation can become a relationship. Start with the last person you met."
+          title={t("dash.recent.emptyTitle")}
+          body={t("dash.recent.emptyBody")}
           action={
             <Link to="/contacts?new=1" className={buttonVariants({ size: "sm" })} data-testid="dashboard-empty-contacts-cta">
               Add Your First Connection
@@ -171,12 +176,13 @@ export function RecentRelationshipsPanel({ query }: { query: UseQueryResult<Rela
 }
 
 export function CardPanel({ query }: { query: UseQueryResult<DigitalCard[]> }) {
+  const { t } = useI18n();
   const card = query.data?.[0];
   return (
-    <section className="glass rounded-xl p-5" aria-label="Your DigiCon card">
+    <section className="glass rounded-xl p-5" aria-label={t("dash.card.aria")}>
       <SectionHeading
-        eyebrow="Identity"
-        title="Your DigiCon"
+        eyebrow={t("dash.card.eyebrow")}
+        title={t("dash.card.title")}
         action={
           card ? (
             <Link to={`/cards/${card.id}`} className="dense text-sm text-sky hover:underline" data-testid="dashboard-edit-card">
@@ -202,8 +208,8 @@ export function CardPanel({ query }: { query: UseQueryResult<DigitalCard[]> }) {
         !query.isLoading && (
           <EmptyState
             icon={<CreditCard className="h-5 w-5" />}
-            title="No card yet"
-            body="Create your digital identity — it's the entry point to everything else."
+            title={t("dash.card.emptyTitle")}
+            body={t("dash.card.emptyBody")}
             action={
               <Link to="/cards/new" className={buttonVariants({ size: "sm" })} data-testid="dashboard-create-card-cta">
                 Create Card
@@ -218,14 +224,15 @@ export function CardPanel({ query }: { query: UseQueryResult<DigitalCard[]> }) {
 }
 
 export function HealthPanel({ summary, isPaid }: { summary: DashboardSummary; isPaid: boolean }) {
+  const { t } = useI18n();
   const rows = [
-    { label: "Active relationships", value: summary.active_relationships, testId: "dashboard-active-count" },
-    { label: "Going quiet", value: summary.dormant_relationships, testId: "dashboard-dormant-count" },
-    { label: "Follow-ups completed", value: summary.followups_completed, testId: "dashboard-completed-count" },
+    { label: t("dash.health.active"), value: summary.active_relationships, testId: "dashboard-active-count" },
+    { label: t("dash.health.quiet"), value: summary.dormant_relationships, testId: "dashboard-dormant-count" },
+    { label: t("dash.health.completed"), value: summary.followups_completed, testId: "dashboard-completed-count" },
   ];
   return (
-    <section className="glass rounded-xl p-5" aria-label="Relationship health">
-      <SectionHeading eyebrow="Grow" title="Relationship health" />
+    <section className="glass rounded-xl p-5" aria-label={t("dash.health.aria")}>
+      <SectionHeading eyebrow={t("dash.health.eyebrow")} title={t("dash.health.title")} />
       <HealthBar value={summary.relationship_health} testId="dashboard-health-bar" />
       <dl className="dense mt-4 space-y-2 text-sm">
         {rows.map((row) => (
@@ -240,7 +247,7 @@ export function HealthPanel({ summary, isPaid }: { summary: DashboardSummary; is
         className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4 w-full")}
         data-testid="dashboard-analytics-cta"
       >
-        {isPaid ? "Open analytics" : "See what Pro unlocks"}
+        {isPaid ? t("dash.health.openAnalytics") : t("dash.health.seePro")}
       </Link>
     </section>
   );

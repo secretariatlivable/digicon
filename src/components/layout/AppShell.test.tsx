@@ -4,6 +4,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { ThemeProvider } from "@/components/theme-provider";
+import { I18nProvider } from "@/lib/i18nContext";
 import { describe, expect, it, vi } from "vitest";
 
 const auth = { user: { name: "Test User", avatar_url: "", email: "t@x.ph" }, isAdmin: false, isPaid: false };
@@ -19,11 +20,13 @@ function render(isAdmin: boolean, isPaid = false) {
   auth.isPaid = isPaid;
   return renderToStaticMarkup(
     <ThemeProvider scopeToApp>
+    <I18nProvider>
     <MemoryRouter initialEntries={["/dashboard"]}>
       <AppShell>
         <p>page</p>
       </AppShell>
     </MemoryRouter>
+    </I18nProvider>
     </ThemeProvider>,
   );
 }

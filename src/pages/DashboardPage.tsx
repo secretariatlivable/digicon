@@ -13,10 +13,12 @@ import {
 import { buttonVariants } from "@/components/ui/button";
 import { apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useI18n } from "@/lib/i18nContext";
 import type { DashboardSummary, DigitalCard, FollowUp, Relationship } from "@/types";
 
 export default function Dashboard() {
   const { user, isPaid } = useAuth();
+  const { t } = useI18n();
   const summary = useQuery({ queryKey: ["dashboard"], queryFn: () => apiGet<DashboardSummary>("/dashboard") });
   const cards = useQuery({ queryKey: ["cards"], queryFn: () => apiGet<DigitalCard[]>("/cards") });
   const followups = useQuery({ queryKey: ["followups", ""], queryFn: () => apiGet<FollowUp[]>("/followups") });
@@ -34,18 +36,20 @@ export default function Dashboard() {
           <Avatar name={user?.name ?? "DigiCon"} url={user?.avatar_url || undefined} testId="dashboard-avatar" />
           <div>
             <p className="label-caps">
-              {isPaid ? "DigiCon Pro" : "DigiCon Free"} · {user?.company || "Your workspace"}
+              {isPaid ? t("dash.planPro") : t("dash.planFree")} · {user?.company || t("dash.yourWorkspace")}
             </p>
             <h1 className="font-heading text-2xl font-extrabold" data-testid="dashboard-greeting">
               {due > 0
-                ? `You have ${due} follow-up${due === 1 ? "" : "s"} waiting`
-                : `Welcome back, ${(user?.name ?? "there").split(" ")[0]}`}
+                ? due === 1
+                  ? t("dash.waiting.one")
+                  : t("dash.waiting.many", { count: due })
+                : t("dash.welcome", { name: (user?.name || t("dash.there")).split(" ")[0] })}
             </h1>
           </div>
         </div>
         <Link to="/share" className={buttonVariants({ size: "sm" })} data-testid="dashboard-share-cta">
           <Share2 className="mr-2 h-4 w-4" aria-hidden />
-          Share my DigiCon
+          {t("dash.shareCta")}
         </Link>
       </header>
 

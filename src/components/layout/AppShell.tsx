@@ -22,23 +22,25 @@ import { Avatar, PremiumBadge } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/lib/auth";
+import type { TranslationKey } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18nContext";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const PRIMARY = [
-  { to: "/dashboard", label: "Home", icon: Home, testId: "nav-dashboard" },
-  { to: "/cards", label: "Cards", icon: CreditCard, testId: "nav-cards" },
-  { to: "/contacts", label: "Network", icon: Users, testId: "nav-contacts" },
-  { to: "/followups", label: "Follow Up", icon: ListChecks, testId: "nav-followups" },
-  { to: "/settings", label: "Profile", icon: Settings, testId: "nav-settings" },
+const PRIMARY: { to: string; labelKey: TranslationKey; icon: typeof Home; testId: string }[] = [
+  { to: "/dashboard", labelKey: "shell.home", icon: Home, testId: "nav-dashboard" },
+  { to: "/cards", labelKey: "shell.cards", icon: CreditCard, testId: "nav-cards" },
+  { to: "/contacts", labelKey: "shell.network", icon: Users, testId: "nav-contacts" },
+  { to: "/followups", labelKey: "shell.followups", icon: ListChecks, testId: "nav-followups" },
+  { to: "/settings", labelKey: "shell.profile", icon: Settings, testId: "nav-settings" },
 ];
 
-const SECONDARY = [
-  { to: "/crm", label: "CRM Pipeline", icon: LayoutGrid, testId: "nav-crm" },
-  { to: "/analytics", label: "Analytics", icon: BarChart3, testId: "nav-analytics" },
-  { to: "/share", label: "Share & QR", icon: Share2, testId: "nav-share" },
-  { to: "/wallet", label: "Wallet & Export", icon: Wallet, testId: "nav-wallet" },
-  { to: "/billing", label: "Subscription", icon: Sparkles, testId: "nav-billing" },
+const SECONDARY: typeof PRIMARY = [
+  { to: "/crm", labelKey: "shell.pipeline", icon: LayoutGrid, testId: "nav-crm" },
+  { to: "/analytics", labelKey: "shell.analytics", icon: BarChart3, testId: "nav-analytics" },
+  { to: "/share", labelKey: "shell.share", icon: Share2, testId: "nav-share" },
+  { to: "/wallet", labelKey: "shell.wallet", icon: Wallet, testId: "nav-wallet" },
+  { to: "/billing", labelKey: "shell.subscription", icon: Sparkles, testId: "nav-billing" },
 ];
 
 function NavItem({
@@ -78,6 +80,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user, isAdmin, isPaid } = useAuth();
   const { endSession } = useSession();
   const navigate = useNavigate();
+  const { t } = useI18n();
 
   const signOut = async () => {
     await endSession();
@@ -85,12 +88,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
 
   const drawerNav = (close: () => void) => (
-    <nav className="mt-4 space-y-1" aria-label="Secondary navigation">
-      {[...PRIMARY, ...SECONDARY].map((item) => (
-        <NavItem key={item.to} {...item} onNavigate={close} />
+    <nav className="mt-4 space-y-1" aria-label={t("shell.secondaryNav")}>
+      {[...PRIMARY, ...SECONDARY].map(({ labelKey, ...item }) => (
+        <NavItem key={item.to} {...item} label={t(labelKey)} onNavigate={close} />
       ))}
       {isAdmin && (
-        <NavItem to="/admin" label="Super Admin" icon={Shield} testId="nav-admin" onNavigate={close} />
+        <NavItem to="/admin" label={t("shell.superAdmin")} icon={Shield} testId="nav-admin" onNavigate={close} />
       )}
     </nav>
   );
@@ -105,17 +108,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <DigiConLogo to="/dashboard" />
             <NotificationBell testId="notification-bell-desktop" />
           </div>
-          <nav className="mt-7 space-y-1" aria-label="Main navigation">
-            {PRIMARY.map((item) => (
-              <NavItem key={item.to} {...item} />
+          <nav className="mt-7 space-y-1" aria-label={t("shell.mainNav")}>
+            {PRIMARY.map(({ labelKey, ...item }) => (
+              <NavItem key={item.to} {...item} label={t(labelKey)} />
             ))}
           </nav>
-          <p className="label-caps mt-6 px-3">Grow</p>
-          <nav className="mt-2 space-y-1" aria-label="Growth tools">
-            {SECONDARY.map((item) => (
-              <NavItem key={item.to} {...item} />
+          <p className="label-caps mt-6 px-3">{t("shell.grow")}</p>
+          <nav className="mt-2 space-y-1" aria-label={t("shell.growthNav")}>
+            {SECONDARY.map(({ labelKey, ...item }) => (
+              <NavItem key={item.to} {...item} label={t(labelKey)} />
             ))}
-            {isAdmin && <NavItem to="/admin" label="Super Admin" icon={Shield} testId="nav-admin-desktop" />}
+            {isAdmin && <NavItem to="/admin" label={t("shell.superAdmin")} icon={Shield} testId="nav-admin-desktop" />}
           </nav>
           <div className="mt-auto space-y-3 pt-5">
             {!isPaid && (
@@ -124,9 +127,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 className="metal-edge block rounded-lg p-3 transition-transform duration-200 hover:-translate-y-0.5"
                 data-testid="sidebar-upgrade-card"
               >
-                <p className="font-heading text-sm font-bold gold-text">Unlock DigiCon Pro</p>
+                <p className="font-heading text-sm font-bold gold-text">{t("shell.unlockPro")}</p>
                 <p className="dense mt-1 text-xs text-muted-foreground">
-                  Analytics, CRM pipeline, wallet export and more cards.
+                  {t("shell.unlockProBody")}
                 </p>
               </Link>
             )}
@@ -142,7 +145,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 variant="ghost"
                 size="icon-sm"
                 onClick={signOut}
-                aria-label="Sign out"
+                aria-label={t("shell.signOut")}
                 data-testid="sidebar-signout"
               >
                 <LogOut className="h-4 w-4" aria-hidden />
@@ -161,14 +164,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Sheet>
                 <SheetTrigger
                   render={
-                    <Button variant="ghost" size="icon-sm" aria-label="Open menu" data-testid="mobile-menu-trigger">
+                    <Button variant="ghost" size="icon-sm" aria-label={t("shell.openMenu")} data-testid="mobile-menu-trigger">
                       <Menu className="h-5 w-5" aria-hidden />
                     </Button>
                   }
                 />
                 <SheetContent side="right" className="w-[86vw] max-w-xs border-border bg-sidebar px-4">
                   <SheetHeader>
-                    <SheetTitle className="font-heading">Menu</SheetTitle>
+                    <SheetTitle className="font-heading">{t("shell.menu")}</SheetTitle>
                   </SheetHeader>
                   <MobileDrawerBody render={drawerNav} onSignOut={signOut} email={user?.email ?? ""} />
                 </SheetContent>
@@ -183,10 +186,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* Persistent mobile bottom navigation */}
       <nav
         className="glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 gap-1 border-t border-border/70 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden"
-        aria-label="Primary navigation"
+        aria-label={t("shell.primaryNav")}
         data-testid="bottom-navigation"
       >
-        {PRIMARY.map(({ to, label, icon: Icon, testId }) => (
+        {PRIMARY.map(({ to, labelKey, icon: Icon, testId }) => {
+          const label = t(labelKey);
+          return (
           <NavLink
             key={to}
             to={to}
@@ -206,7 +211,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </>
             )}
           </NavLink>
-        ))}
+          );
+        })}
       </nav>
     </div>
     </ThemedArea>
