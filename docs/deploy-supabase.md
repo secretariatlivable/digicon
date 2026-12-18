@@ -36,7 +36,11 @@ Two runs never overlap, and a running deploy is never cancelled mid-migration.
 
 ## If it fails
 
-- **"Add the … repository secret"**: one of the secrets above is missing.
+- **"… reached this job empty"**: GitHub didn't pass the secret to the job. Open
+  **Settings → Secrets and variables → Actions** and check the **Secrets** tab
+  under **Repository secrets**. Secrets saved on the *Variables* tab, under an
+  *Environment*, or on the *Codespaces* / *Dependabot* pages are not given to this
+  workflow. Re-running an old run is fine: it reads the current secrets.
 - **Link fails / "permission"**: the access token's account can't see the
   project. Create the token from an account in the project's organization.
 - **"Remote migration versions not found in local migrations directory"**: some

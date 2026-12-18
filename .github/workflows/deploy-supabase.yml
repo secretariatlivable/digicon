@@ -51,11 +51,11 @@ jobs:
         run: |
           missing=0
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
-            echo "::error::Add the SUPABASE_ACCESS_TOKEN repository secret (see docs/deploy-supabase.md)."
+            echo "::error::SUPABASE_ACCESS_TOKEN reached this job empty. It must be a REPOSITORY secret under Settings → Secrets and variables → Actions → Secrets tab (not Variables, not an Environment, not Codespaces/Dependabot). See docs/deploy-supabase.md."
             missing=1
           fi
           if [ "${{ inputs.migrations }}" = "true" ] && [ -z "$SUPABASE_DB_PASSWORD" ]; then
-            echo "::error::Add the SUPABASE_DB_PASSWORD repository secret (see docs/deploy-supabase.md)."
+            echo "::error::SUPABASE_DB_PASSWORD reached this job empty. It must be a REPOSITORY secret under Settings → Secrets and variables → Actions → Secrets tab (not Variables, not an Environment, not Codespaces/Dependabot). See docs/deploy-supabase.md."
             missing=1
           fi
           exit $missing
@@ -73,10 +73,12 @@ jobs:
         run: supabase migration list --remote --password "$SUPABASE_DB_PASSWORD"
 
       - name: Migrations that would be applied
+        id: preview
         if: inputs.migrations
         run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --dry-run
 
       - name: Apply migrations
+        id: migrate
         if: inputs.migrations && env.APPLY == 'true'
         run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
 
@@ -86,12 +88,14 @@ jobs:
         run: supabase secrets set "APP_ALLOWED_ORIGINS=$APP_ALLOWED_ORIGINS" --yes
 
       - name: Deploy Edge Functions
+        id: functions
         if: inputs.functions && env.APPLY == 'true'
         # --use-api bundles on Supabase's side (no Docker). verify_jwt per
         # function comes from supabase/config.toml.
         run: supabase functions deploy --use-api --project-ref "$PROJECT_REF" --yes
 
       - name: Smoke test the live functions
+        id: smoke
         if: inputs.functions && env.APPLY == 'true'
         run: |
           base="https://$PROJECT_REF.supabase.co/functions/v1"
@@ -124,15 +128,41 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          # Step outcomes: success, failure, cancelled, or skipped ('' if never reached).
+          PREVIEW: ${{ steps.preview.outcome }}
+          MIGRATE: ${{ steps.migrate.outcome }}
+          FUNCTIONS: ${{ steps.functions.outcome }}
+          SMOKE: ${{ steps.smoke.outcome }}
+          WANT_MIGRATIONS: ${{ inputs.migrations }}
+          WANT_FUNCTIONS: ${{ inputs.functions }}
         run: |
+          # Report what actually happened, never what was merely requested.
+          describe() { # $1 outcome, $2 done-word
+            case "$1" in
+              success) echo "✅ $2" ;;
+              failure) echo "❌ failed" ;;
+              cancelled) echo "⚪ cancelled" ;;
+              *) echo "⚪ not run" ;;
+            esac
+          }
+          if [ "$WANT_MIGRATIONS" != "true" ]; then mig="⚪ skipped (unchecked)"
+          elif [ "$APPLY" != "true" ]; then mig="preview: $(describe "$PREVIEW" "listed above, nothing applied")"
+          else mig="$(describe "$MIGRATE" "applied")"; fi
+          if [ "$WANT_FUNCTIONS" != "true" ]; then fns="⚪ skipped (unchecked)"
+          elif [ "$APPLY" != "true" ]; then fns="⚪ not deployed (preview)"
+          else fns="$(describe "$FUNCTIONS" "deployed")"; fi
           {
-            echo "### Supabase ${{ inputs.mode }} — project \`$PROJECT_REF\`"
+            echo "### Supabase ${{ inputs.mode }}: project \`$PROJECT_REF\`"
             echo ""
             echo "| Step | Result |"
             echo "| --- | --- |"
-            echo "| Migrations | ${{ inputs.migrations && (env.APPLY == 'true' && 'applied' || 'previewed') || 'skipped' }} |"
-            echo "| Edge Functions | ${{ inputs.functions && (env.APPLY == 'true' && 'deployed' || 'not deployed (preview)') || 'skipped' }} |"
+            echo "| Migrations | $mig |"
+            echo "| Edge Functions | $fns |"
+            echo "| Live check | $(describe "$SMOKE" "passed") |"
             echo "| Commit | \`${GITHUB_SHA::7}\` |"
             echo ""
-            echo "Job status: **${{ job.status }}**. Details are in the step logs above."
+            if [ "${{ job.status }}" != "success" ]; then
+              echo "**The run failed.** Open the first step marked ❌ in the log for the reason."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
