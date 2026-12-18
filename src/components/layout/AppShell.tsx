@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { DigiConLogo } from "@/components/brand/DigiConLogo";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { ThemedArea } from "@/components/theme-provider";
 import { Avatar, PremiumBadge } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -95,10 +96,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
+    <ThemedArea>
     <div className="min-h-screen">
       <div className="mx-auto flex w-full max-w-[1400px]">
         {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border/70 bg-[#071227]/80 px-4 py-5 backdrop-blur-md lg:flex">
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border/70 bg-sidebar/80 px-4 py-5 backdrop-blur-md lg:flex">
           <div className="flex items-center justify-between gap-2">
             <DigiConLogo to="/dashboard" />
             <NotificationBell testId="notification-bell-desktop" />
@@ -164,7 +166,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     </Button>
                   }
                 />
-                <SheetContent side="right" className="w-[86vw] max-w-xs border-border bg-[#07132a] px-4">
+                <SheetContent side="right" className="w-[86vw] max-w-xs border-border bg-sidebar px-4">
                   <SheetHeader>
                     <SheetTitle className="font-heading">Menu</SheetTitle>
                   </SheetHeader>
@@ -207,6 +209,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         ))}
       </nav>
     </div>
+    </ThemedArea>
   );
 }
 
