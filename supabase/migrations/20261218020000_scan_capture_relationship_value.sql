@@ -10,6 +10,7 @@
   2. Changes
      - relationships.decision_role  — "Their role": '', Decision-maker, Influencer, Gatekeeper, Peer.
      - relationships.currency       — ISO 4217 code for opportunity_value, default 'PHP'.
+                                      Existing rows become 'USD', which the old form promised.
      - relationships.source         — now also 'qr_scan' and 'card_scan'.
      - relationships_guard()        — a signed-in user may label their own insert as a scan;
                                       'public_card' stays reserved for connect_from_public_card().
@@ -34,7 +35,19 @@ SET search_path = public;
 /* ---------- relationships: new columns and source values ---------- */
 
 ALTER TABLE public.relationships ADD COLUMN IF NOT EXISTS decision_role text NOT NULL DEFAULT '';
-ALTER TABLE public.relationships ADD COLUMN IF NOT EXISTS currency      text NOT NULL DEFAULT 'PHP';
+-- The old form labelled opportunity_value "USD", so rows that exist when the
+-- column is first added are USD; new rows default to PHP. Guarded so a re-run
+-- never relabels anything.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'relationships' AND column_name = 'currency'
+  ) THEN
+    ALTER TABLE public.relationships ADD COLUMN currency text NOT NULL DEFAULT 'USD';
+    ALTER TABLE public.relationships ALTER COLUMN currency SET DEFAULT 'PHP';
+  END IF;
+END $$;
 
 ALTER TABLE public.relationships DROP CONSTRAINT IF EXISTS relationships_decision_role_check;
 ALTER TABLE public.relationships ADD CONSTRAINT relationships_decision_role_check
