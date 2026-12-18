@@ -310,6 +310,19 @@ const en = {
   "notif.cat.announcements": "Announcements",
   "notif.cat.admin": "Admin alerts",
   "notif.justNow": "Just now",
+  "settings.system": "System",
+  "settings.themeHelp": "System follows your device's light or dark setting.",
+  "settings.languageHelp": "Used across DigiCon, including your notifications.",
+  "settings.notificationsHelp": "Choose what DigiCon tells you about. You'll always get billing and account updates.",
+  "settings.alwaysOn": "Always on",
+  "settings.prefsSaved": "Preferences saved",
+  "settings.prefsError": "Couldn't save your preferences. Please try again.",
+  "notif.cat.connectionsHelp": "When someone shares their details from your card, and reminders to follow up.",
+  "notif.cat.followupsHelp": "A morning summary of follow-ups due today and overdue.",
+  "notif.cat.billingHelp": "Plan activation, renewal reminders and changes.",
+  "notif.cat.accountHelp": "Welcome and important account updates.",
+  "notif.cat.announcementsHelp": "Product news and new blog articles.",
+  "notif.cat.adminHelp": "New sign-ups and new paid plans.",
 } satisfies Record<string, string>;
 
 export type TranslationKey = keyof typeof en;
@@ -622,6 +635,19 @@ const fil: Record<TranslationKey, string> = {
   "notif.cat.announcements": "Mga Anunsyo",
   "notif.cat.admin": "Mga alerto ng admin",
   "notif.justNow": "Ngayon lang",
+  "settings.system": "System",
+  "settings.themeHelp": "Sinusunod ng System ang light o dark na setting ng iyong device.",
+  "settings.languageHelp": "Gagamitin sa buong DigiCon, pati sa iyong mga notification.",
+  "settings.notificationsHelp": "Piliin kung ano ang ipapaalam sa iyo ng DigiCon. Palagi mong matatanggap ang mga update sa billing at account.",
+  "settings.alwaysOn": "Palaging naka-on",
+  "settings.prefsSaved": "Na-save ang mga kagustuhan",
+  "settings.prefsError": "Hindi ma-save ang iyong mga kagustuhan. Pakisubukang muli.",
+  "notif.cat.connectionsHelp": "Kapag may nagbahagi ng detalye mula sa iyong card, at mga paalala na mag-follow up.",
+  "notif.cat.followupsHelp": "Buod tuwing umaga ng mga follow-up na due ngayon at lampas na.",
+  "notif.cat.billingHelp": "Pag-activate ng plan, paalala sa renewal at mga pagbabago.",
+  "notif.cat.accountHelp": "Pagbati at mahahalagang update sa account.",
+  "notif.cat.announcementsHelp": "Balita tungkol sa produkto at mga bagong artikulo sa blog.",
+  "notif.cat.adminHelp": "Mga bagong sign-up at bagong bayad na plan.",
 };
 
 const translations: Record<Language, Record<TranslationKey, string>> = { en, fil };

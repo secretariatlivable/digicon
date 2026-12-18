@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AdminBlogCms, AdminUsersTable } from "@/components/admin/AdminPanels";
+import { AdminAnnouncements } from "@/components/admin/Announcements";
 import { LoadingState, MetricCard, SectionHeading } from "@/components/kit";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiGet } from "@/lib/api";
@@ -72,6 +73,9 @@ export default function Admin() {
           <TabsTrigger value="cms" data-testid="admin-tab-cms">
             Blog CMS
           </TabsTrigger>
+          <TabsTrigger value="announcements" data-testid="admin-tab-announcements">
+            Announcements
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="pt-4">
@@ -79,6 +83,9 @@ export default function Admin() {
         </TabsContent>
         <TabsContent value="cms" className="pt-4">
           <AdminBlogCms />
+        </TabsContent>
+        <TabsContent value="announcements" className="pt-4">
+          <AdminAnnouncements />
         </TabsContent>
       </Tabs>
     </div>

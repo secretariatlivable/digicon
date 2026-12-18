@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Eye, Globe, LogOut, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PremiumBadge, SectionHeading } from "@/components/kit";
+import { PreferencesSettings } from "@/components/settings/PreferencesSettings";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -213,6 +214,8 @@ export default function Settings() {
           )}
         </div>
       </section>
+
+      <PreferencesSettings />
 
       <section className="glass rounded-xl p-5" aria-label="Privacy">
         <SectionHeading eyebrow="Privacy" title="What's public, what's private" />

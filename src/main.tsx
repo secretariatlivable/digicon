@@ -7,6 +7,7 @@ import App from "./App.tsx";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18nContext";
 import { NotificationsRoot } from "@/hooks/useNotifications";
+import { ThemeProvider } from "@/components/theme-provider";
 import { A11yProvider } from "@/lib/a11y";
 // The one shared client: AuthProvider.signOut clears this same instance.
 import { queryClient } from "@/lib/queryClient";
@@ -65,6 +66,7 @@ createRoot(rootEl!).render(
   <StrictMode>
     <RootErrorBoundary>
       {/* Visitor accessibility preferences (useA11y): AuthPage, AmbientVideo, AccessibilityTools. */}
+      <ThemeProvider>
       <A11yProvider>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
@@ -79,6 +81,7 @@ createRoot(rootEl!).render(
           </BrowserRouter>
         </QueryClientProvider>
       </A11yProvider>
+      </ThemeProvider>
     </RootErrorBoundary>
     {onVercelHost && <SpeedInsights />}
   </StrictMode>,
