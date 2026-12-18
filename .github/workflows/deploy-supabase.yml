@@ -45,7 +45,7 @@ jobs:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       APPLY: ${{ inputs.mode == 'deploy' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check the repository secrets are set
         run: |
@@ -92,7 +92,7 @@ jobs:
         if: inputs.functions && env.APPLY == 'true'
         # --use-api bundles on Supabase's side (no Docker). verify_jwt per
         # function comes from supabase/config.toml.
-        run: supabase functions deploy --use-api --project-ref "$PROJECT_REF" --yes
+        run: supabase functions deploy --use-api --remote="$PROJECT_REF" --yes
 
       - name: Smoke test the live functions
         id: smoke
@@ -103,7 +103,7 @@ jobs:
 
           # stripe-webhook is public (signature-checked), so a GET reaches our code.
           # The new build answers 405 with an Allow header; the old one had none.
-          headers=$(curl -s -o /dev/null -D - -X GET "$base/stripe-webhook")
+          headers=$(curl -s -o /dev/null -D - -m 20 -X GET "$base/stripe-webhook" | tr -d '\r')
           status=$(printf '%s' "$headers" | head -n1 | awk '{print $2}')
           if [ "$status" = "405" ] && printf '%s' "$headers" | grep -qi '^allow: POST'; then
             echo "✓ stripe-webhook is live and running the new build"
@@ -113,15 +113,26 @@ jobs:
           fi
 
           # Browser-facing functions must allow the live site in CORS preflight.
-          for fn in apple-wallet-pass google-wallet-pass stripe-checkout stripe-payment-status; do
-            origin=$(curl -s -o /dev/null -D - -X OPTIONS "$base/$fn" \
+          # One retry absorbs a cold start; the result is always printed.
+          preflight() {
+            curl -s -o /dev/null -D - -m 20 -X OPTIONS "$base/$1" \
               -H "Origin: $APP_ALLOWED_ORIGINS" \
-              -H "Access-Control-Request-Method: POST" \
-              | grep -i '^access-control-allow-origin:' | tr -d '\r' | awk '{print $2}')
+              -H "Access-Control-Request-Method: POST" | tr -d '\r'
+          }
+          for fn in apple-wallet-pass google-wallet-pass stripe-checkout stripe-payment-status; do
+            for attempt in 1 2; do
+              headers=$(preflight "$fn")
+              status=$(printf '%s\n' "$headers" | head -n1 | awk '{print $2}')
+              origin=$(printf '%s\n' "$headers" | grep -i '^access-control-allow-origin:' | awk '{print $2}')
+              [ "$origin" = "$APP_ALLOWED_ORIGINS" ] && break
+              [ "$attempt" = 1 ] && sleep 5
+            done
             if [ "$origin" = "$APP_ALLOWED_ORIGINS" ]; then
               echo "✓ $fn allows $APP_ALLOWED_ORIGINS"
             else
-              echo "::warning::$fn preflight returned allow-origin '${origin:-none}'"
+              # Plain line too: ::warning:: lines only show as annotations, not in the log.
+              echo "✗ $fn preflight: HTTP ${status:-none}, allow-origin '${origin:-none}'"
+              echo "::warning::$fn preflight returned HTTP ${status:-none}, allow-origin '${origin:-none}'"
             fi
           done
           exit $fail

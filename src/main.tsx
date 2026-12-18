@@ -2,6 +2,7 @@ import { StrictMode, Component, type ReactNode } from "react";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 import App from "./App.tsx";
 import { AuthProvider } from "@/lib/auth";
 import { A11yProvider } from "@/lib/a11y";
@@ -54,6 +55,10 @@ class RootErrorBoundary extends Component<
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element #root not found");
 
+// Vercel Speed Insights (real-user Core Web Vitals). Only Vercel serves its
+// /_vercel/speed-insights endpoint, so the GitHub Pages mirror skips it.
+const onVercelHost = typeof window !== "undefined" && !window.location.hostname.endsWith("github.io");
+
 createRoot(rootEl!).render(
   <StrictMode>
     <RootErrorBoundary>
@@ -68,5 +73,6 @@ createRoot(rootEl!).render(
         </QueryClientProvider>
       </A11yProvider>
     </RootErrorBoundary>
+    {onVercelHost && <SpeedInsights />}
   </StrictMode>,
 );

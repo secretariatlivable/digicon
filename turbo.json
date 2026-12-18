@@ -1,0 +1,25 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "lint": {
+      "tags": ["ci"]
+    },
+    "typecheck": {
+      "tags": ["ci"]
+    },
+    "test": {
+      "tags": ["ci"]
+    },
+    "preflight": {
+      "tags": ["ci"]
+    },
+    "build": {
+      "outputs": ["dist/**"],
+      "tags": ["ci"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

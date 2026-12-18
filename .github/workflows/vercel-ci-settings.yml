@@ -1,0 +1,51 @@
+name: Vercel CI settings
+
+# Turns Vercel CI on (or off) for this repository without a terminal.
+# Vercel CI then runs the tasks tagged "ci" in turbo.json on every push.
+# Run it from GitHub: Actions → Vercel CI settings → Run workflow.
+# Setup: docs/vercel-ci.md
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Turn Vercel CI on or off for this repository
+        type: choice
+        options: [enable, disable]
+        default: enable
+      team:
+        description: "Vercel team slug that owns the DigiCon project (leave empty for the token's default team)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  settings:
+    name: ${{ inputs.action }} Vercel CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      TEAM: ${{ inputs.team }}
+      ACTION: ${{ inputs.action }}
+    steps:
+      - name: Check the VERCEL_TOKEN repository secret is set
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::VERCEL_TOKEN reached this job empty. Add it as a REPOSITORY secret under Settings → Secrets and variables → Actions → Secrets tab. See docs/vercel-ci.md."
+            exit 1
+          fi
+
+      # The CLI reads the repository from the git remote, so it needs a checkout.
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: ${{ inputs.action }} Vercel CI
+        run: |
+          scope=()
+          if [ -n "$TEAM" ]; then scope=(--scope "$TEAM"); fi
+          npx --yes vercel@69.5.0 ci "$ACTION" --remote origin --non-interactive --token "$VERCEL_TOKEN" "${scope[@]}"
