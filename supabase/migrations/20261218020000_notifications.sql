@@ -280,6 +280,32 @@ CREATE TRIGGER relationships_notify_card_trg
   EXECUTE FUNCTION public.notify_relationship_from_card();
 
 -- New account → tell super admins.
+/*
+ * Deleting a contact (for example at the visitor's request, under the Data
+ * Privacy Act) also deletes the notifications that carry their details.
+ */
+CREATE OR REPLACE FUNCTION public.forget_relationship_notifications()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  DELETE FROM public.notifications
+   WHERE user_id = OLD.user_id
+     AND kind IN ('connection.new', 'connection.nudge')
+     AND link = '/contacts/' || OLD.id;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.forget_relationship_notifications() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS forget_relationship_notifications_trg ON public.relationships;
+CREATE TRIGGER forget_relationship_notifications_trg
+  AFTER DELETE ON public.relationships
+  FOR EACH ROW EXECUTE FUNCTION public.forget_relationship_notifications();
+
 CREATE OR REPLACE FUNCTION public.notify_profile_created()
 RETURNS trigger
 LANGUAGE plpgsql

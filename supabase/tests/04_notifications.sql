@@ -415,3 +415,25 @@ SELECT test.ok(
     WHERE user_id = '22222222-2222-4222-8222-222222222222' AND kind = 'billing.expiring')
 );
 UPDATE profiles SET plan = 'free', plan_expires_at = NULL WHERE id = '22222222-2222-4222-8222-222222222222';
+
+/* ------------------------------------------------------------------ */
+/*  11. Deleting a contact deletes the notifications about them         */
+/* ------------------------------------------------------------------ */
+
+SET ROLE anon;
+SELECT public.connect_from_public_card(:'card_slug', 'Delete Me Visitor', 'gone@example.com', '', 'Gone Co', '', '', 'Please forget me');
+RESET ROLE;
+SELECT id AS gone_rel FROM relationships WHERE name = 'Delete Me Visitor' \gset
+SELECT test.ok(
+  'privacy: the capture created a connection notification',
+  (SELECT count(*) = 1 FROM notifications WHERE link = '/contacts/' || :'gone_rel')
+);
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+SET ROLE authenticated;
+DELETE FROM relationships WHERE id = :'gone_rel';
+RESET ROLE;
+SELECT test.ok(
+  'privacy: deleting the contact deletes notifications that carry their details',
+  (SELECT count(*) = 0 FROM notifications WHERE link = '/contacts/' || :'gone_rel' OR data ->> 'name' = 'Delete Me Visitor')
+);
+SELECT set_config('request.jwt.claim.sub', '', false);
