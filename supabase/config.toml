@@ -49,7 +49,7 @@ authorization_url_path = "/oauth/consent"
 allow_dynamic_registration = false
 
 [auth.email]
-enable_signup = true
+enabled = true
 enable_confirmations = true
 double_confirm_changes = true
 
