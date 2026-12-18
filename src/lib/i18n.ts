@@ -1,244 +1,6 @@
 export type Language = 'en' | 'fil';
 
-export type TranslationKey =
-  | 'nav.dashboard'
-  | 'nav.cards'
-  | 'nav.contacts'
-  | 'nav.analytics'
-  | 'nav.settings'
-  | 'nav.eco'
-  | 'nav.logout'
-  | 'nav.getStarted'
-  | 'nav.login'
-  | 'nav.signup'
-  | 'landing.kicker'
-  | 'landing.hero.headlineA'
-  | 'landing.hero.headlineHighlight'
-  | 'landing.hero.headlineB'
-  | 'landing.hero.sub'
-  | 'landing.hero.ctaPrimary'
-  | 'landing.hero.ctaSecondary'
-  | 'landing.how.title'
-  | 'landing.how.sub'
-  | 'landing.how.s1t'
-  | 'landing.how.s1d'
-  | 'landing.how.s2t'
-  | 'landing.how.s2d'
-  | 'landing.how.s3t'
-  | 'landing.how.s3d'
-  | 'landing.startups.title'
-  | 'landing.startups.desc'
-  | 'landing.startups.b1'
-  | 'landing.startups.b2'
-  | 'landing.startups.b3'
-  | 'landing.startups.b4'
-  | 'landing.smes.title'
-  | 'landing.smes.desc'
-  | 'landing.smes.b1'
-  | 'landing.smes.b2'
-  | 'landing.smes.b3'
-  | 'landing.smes.b4'
-  | 'landing.features.title'
-  | 'landing.features.sub'
-  | 'landing.identity.title'
-  | 'landing.identity.desc'
-  | 'landing.capture.title'
-  | 'landing.capture.desc'
-  | 'landing.analytics.title'
-  | 'landing.analytics.desc'
-  | 'landing.ownership.title'
-  | 'landing.ownership.desc'
-  | 'landing.localized.title'
-  | 'landing.localized.desc'
-  | 'landing.cards.title'
-  | 'landing.cards.desc'
-  | 'landing.eco.sectionTitle'
-  | 'landing.eco.sectionDesc'
-  | 'landing.eco.statPaper'
-  | 'landing.eco.statCo2'
-  | 'landing.eco.statTree'
-  | 'landing.eco.title'
-  | 'landing.eco.desc'
-  | 'landing.crm.title'
-  | 'landing.crm.desc'
-  | 'landing.pricing.title'
-  | 'landing.pricing.sub'
-  | 'landing.pricing.popular'
-  | 'landing.pricing.starter'
-  | 'landing.pricing.starterPrice'
-  | 'landing.pricing.starterDesc'
-  | 'landing.pricing.growth'
-  | 'landing.pricing.growthPrice'
-  | 'landing.pricing.growthDesc'
-  | 'landing.pricing.enterprise'
-  | 'landing.pricing.enterprisePrice'
-  | 'landing.pricing.enterpriseDesc'
-  | 'landing.pricing.enterpriseCta'
-  | 'landing.pricing.cta'
-  | 'landing.cta.title'
-  | 'landing.cta.desc'
-  | 'landing.cta.button'
-  | 'landing.footer.tagline'
-  | 'landing.footer.signin'
-  | 'landing.footer.features'
-  | 'landing.footer.pricing'
-  | 'landing.hero.title'
-  | 'landing.hero.subtitle'
-  | 'landing.hero.cta'
-  | 'landing.hero.secondary'
-  | 'auth.email'
-  | 'auth.password'
-  | 'auth.signIn'
-  | 'auth.continueWithGoogle'
-  | 'auth.orWithEmail'
-  | 'auth.errorGoogle'
-  | 'auth.signUp'
-  | 'auth.fullName'
-  | 'auth.companyName'
-  | 'auth.haveAccount'
-  | 'auth.noAccount'
-  | 'auth.signInTitle'
-  | 'auth.signUpTitle'
-  | 'auth.signingIn'
-  | 'auth.signingUp'
-  | 'auth.resetTitle'
-  | 'auth.resetDesc'
-  | 'auth.sendResetLink'
-  | 'auth.resetSent'
-  | 'auth.forgotPassword'
-  | 'auth.errorRequiredEmail'
-  | 'auth.errorPasswordLength'
-  | 'auth.errorRequiredName'
-  | 'auth.confirmEmail'
-  | 'auth.errorAccountExists'
-  | 'auth.errorEmailRateLimit'
-  | 'auth.errorEmailSendFailed'
-  | 'auth.noEmailYet'
-  | 'auth.resendConfirmation'
-  | 'auth.resendingConfirmation'
-  | 'auth.confirmationResent'
-  | 'dashboard.welcome'
-  | 'dashboard.cardsShared'
-  | 'dashboard.contactsCaptured'
-  | 'dashboard.conversionRate'
-  | 'dashboard.ecoImpact'
-  | 'dashboard.paperSaved'
-  | 'dashboard.treesSaved'
-  | 'dashboard.carbonReduced'
-  | 'dashboard.quickActions'
-  | 'dashboard.createCard'
-  | 'dashboard.viewContacts'
-  | 'dashboard.shareCard'
-  | 'dashboard.recentContacts'
-  | 'dashboard.noContacts'
-  | 'cards.title'
-  | 'cards.create'
-  | 'cards.edit'
-  | 'cards.share'
-  | 'cards.delete'
-  | 'cards.yourCards'
-  | 'cards.noCards'
-  | 'cards.fullName'
-  | 'cards.jobTitle'
-  | 'cards.company'
-  | 'cards.phone'
-  | 'cards.email'
-  | 'cards.website'
-  | 'cards.address'
-  | 'cards.bio'
-  | 'cards.save'
-  | 'cards.cancel'
-  | 'cards.qrCode'
-  | 'cards.downloadQR'
-  | 'cards.shareLink'
-  | 'cards.shareSMS'
-  | 'cards.preview'
-  | 'cards.active'
-  | 'cards.inactive'
-  | 'contacts.title'
-  | 'contacts.add'
-  | 'contacts.search'
-  | 'contacts.export'
-  | 'contacts.syncCRM'
-  | 'contacts.name'
-  | 'contacts.email'
-  | 'contacts.phone'
-  | 'contacts.company'
-  | 'contacts.status'
-  | 'contacts.consent'
-  | 'contacts.source'
-  | 'contacts.noContacts'
-  | 'contacts.new'
-  | 'contacts.followUp'
-  | 'contacts.converted'
-  | 'contacts.archived'
-  | 'contacts.delete'
-  | 'contacts.edit'
-  | 'contacts.save'
-  | 'contacts.cancel'
-  | 'contacts.notes'
-  | 'contacts.jobTitle'
-  | 'analytics.title'
-  | 'analytics.leadsOverTime'
-  | 'analytics.conversionFunnel'
-  | 'analytics.ecoImpact'
-  | 'analytics.topSources'
-  | 'analytics.networkingROI'
-  | 'analytics.totalLeads'
-  | 'analytics.converted'
-  | 'analytics.pending'
-  | 'analytics.paperSaved'
-  | 'analytics.treesSaved'
-  | 'analytics.carbonReduced'
-  | 'settings.title'
-  | 'settings.profile'
-  | 'settings.preferences'
-  | 'settings.team'
-  | 'settings.billing'
-  | 'settings.language'
-  | 'settings.region'
-  | 'settings.notifications'
-  | 'settings.theme'
-  | 'settings.save'
-  | 'settings.saved'
-  | 'settings.fullName'
-  | 'settings.company'
-  | 'settings.email'
-  | 'settings.role'
-  | 'settings.english'
-  | 'settings.filipino'
-  | 'settings.light'
-  | 'settings.dark'
-  | 'settings.teamMembers'
-  | 'settings.invite'
-  | 'settings.noTeam'
-  | 'settings.plan'
-  | 'settings.currentPlan'
-  | 'settings.upgrade'
-  | 'eco.title'
-  | 'eco.badges'
-  | 'eco.progress'
-  | 'eco.level'
-  | 'eco.nextLevel'
-  | 'eco.noBadges'
-  | 'eco.keepGoing'
-  | 'common.loading'
-  | 'common.error'
-  | 'common.save'
-  | 'common.cancel'
-  | 'common.delete'
-  | 'common.edit'
-  | 'common.confirm'
-  | 'common.yes'
-  | 'common.no'
-  | 'common.back'
-  | 'common.next'
-  | 'common.previous'
-  | 'common.search'
-  | 'common.all'
-  | 'common.close';
-
-const en: Record<TranslationKey, string> = {
+const en = {
   'nav.dashboard': 'Dashboard',
   'nav.cards': 'Digital Connections',
   'nav.contacts': 'Connections',
@@ -491,7 +253,44 @@ const en: Record<TranslationKey, string> = {
   'common.search': 'Search',
   'common.all': 'All',
   'common.close': 'Close',
-};
+
+  // Notifications (rendered from kind + data; see src/lib/notificationText.ts)
+  'notif.generic.title': 'You have a new update',
+  'notif.connection.new.title': '{name} connected with you',
+  'notif.connection.new.bodyDefault': 'They shared their details from your DigiCon card.',
+  'notif.connection.nudge.title': "Follow up with {name} while it's fresh",
+  'notif.connection.nudge.body': "Plan a follow-up so this connection doesn't go cold.",
+  'notif.followups.due.one': 'You have 1 follow-up due today',
+  'notif.followups.due.many': 'You have {count} follow-ups due today',
+  'notif.followups.overdue.one': '1 follow-up is overdue',
+  'notif.followups.overdue.many': '{count} follow-ups are overdue',
+  'notif.followups.body': 'Open Follow Up to see them.',
+  'notif.billing.activated.title': 'Your {plan} plan is active',
+  'notif.billing.activated.body': 'Active until {date}.',
+  'notif.billing.activated.bodyOpen': 'Enjoy every {plan} feature.',
+  'notif.billing.expiring.one': 'Your {plan} plan ends tomorrow',
+  'notif.billing.expiring.many': 'Your {plan} plan ends in {days} days',
+  'notif.billing.expiring.body': 'Renew to keep your {plan} features.',
+  'notif.billing.expired.title': 'Your {plan} plan has ended',
+  'notif.billing.expired.body': "You're on the Free plan now. Your connections are safe.",
+  'notif.billing.changed.title': 'Your plan was changed to {plan}',
+  'notif.billing.changed.body': 'A DigiCon admin updated your plan.',
+  'notif.account.welcome.title': 'Welcome to DigiCon',
+  'notif.account.welcome.body': 'Share your card to start capturing connections.',
+  'notif.blog.published.title': 'New on the blog',
+  'notif.blog.published.bodyDefault': 'A new article is up.',
+  'notif.admin.signup.title': 'New user: {name}',
+  'notif.admin.signup.body': 'Someone just joined DigiCon.',
+  'notif.admin.paid.title': '{name} upgraded to {plan}',
+  'notif.admin.paid.body': 'A new paid plan started.',
+  'notif.someone': 'Someone',
+  'notif.plan.pro': 'Pro',
+  'notif.plan.business': 'Business',
+  'notif.plan.free': 'Free',
+} satisfies Record<string, string>;
+
+export type TranslationKey = keyof typeof en;
+
 
 const fil: Record<TranslationKey, string> = {
   ...en,
@@ -743,12 +542,53 @@ const fil: Record<TranslationKey, string> = {
   'common.search': 'Maghanap',
   'common.all': 'Lahat',
   'common.close': 'Isara',
+
+  // Notifications
+  'notif.generic.title': 'May bago kang update',
+  'notif.connection.new.title': 'Nakipag-connect sa iyo si {name}',
+  'notif.connection.new.bodyDefault': 'Ibinahagi nila ang kanilang detalye mula sa iyong DigiCon card.',
+  'notif.connection.nudge.title': 'Mag-follow up kay {name} habang sariwa pa',
+  'notif.connection.nudge.body': 'Magplano ng follow-up para hindi lumamig ang koneksyong ito.',
+  'notif.followups.due.one': 'May 1 follow-up ka ngayong araw',
+  'notif.followups.due.many': 'May {count} follow-up ka ngayong araw',
+  'notif.followups.overdue.one': 'May 1 follow-up na lampas na sa takdang araw',
+  'notif.followups.overdue.many': 'May {count} follow-up na lampas na sa takdang araw',
+  'notif.followups.body': 'Buksan ang Follow Up para makita ang mga ito.',
+  'notif.billing.activated.title': 'Aktibo na ang iyong {plan} plan',
+  'notif.billing.activated.body': 'Aktibo hanggang {date}.',
+  'notif.billing.activated.bodyOpen': 'Gamitin ang lahat ng feature ng {plan}.',
+  'notif.billing.expiring.one': 'Magtatapos bukas ang iyong {plan} plan',
+  'notif.billing.expiring.many': 'Magtatapos ang iyong {plan} plan sa loob ng {days} araw',
+  'notif.billing.expiring.body': 'Mag-renew para manatili ang mga feature ng {plan}.',
+  'notif.billing.expired.title': 'Natapos na ang iyong {plan} plan',
+  'notif.billing.expired.body': 'Nasa Free plan ka na ngayon. Ligtas ang iyong mga koneksyon.',
+  'notif.billing.changed.title': 'Pinalitan ang iyong plan sa {plan}',
+  'notif.billing.changed.body': 'In-update ng isang DigiCon admin ang iyong plan.',
+  'notif.account.welcome.title': 'Maligayang pagdating sa DigiCon',
+  'notif.account.welcome.body': 'Ibahagi ang iyong card para magsimulang makakuha ng mga koneksyon.',
+  'notif.blog.published.title': 'Bago sa blog',
+  'notif.blog.published.bodyDefault': 'May bagong artikulo.',
+  'notif.admin.signup.title': 'Bagong user: {name}',
+  'notif.admin.signup.body': 'May bagong sumali sa DigiCon.',
+  'notif.admin.paid.title': 'Nag-upgrade si {name} sa {plan}',
+  'notif.admin.paid.body': 'May nagsimulang bagong bayad na plan.',
+  'notif.someone': 'May isang tao',
+  'notif.plan.pro': 'Pro',
+  'notif.plan.business': 'Business',
+  'notif.plan.free': 'Free',
 };
 
 const translations: Record<Language, Record<TranslationKey, string>> = { en, fil };
 
-export function translate(key: TranslationKey, lang: Language = 'en'): string {
-  return translations[lang][key] || translations.en[key] || key;
+export type TranslateVars = Record<string, string | number>;
+export type Translate = (key: TranslationKey, vars?: TranslateVars) => string;
+
+/** Looks up a phrase (falling back to English, then the key) and fills `{name}` placeholders. */
+export function translate(key: TranslationKey, lang: Language = 'en', vars?: TranslateVars): string {
+  const phrase = translations[lang]?.[key] || translations.en[key] || key;
+  if (!vars) return phrase;
+  return phrase.replace(/\{(\w+)\}/g, (match, name: string) =>
+    vars[name] === undefined || vars[name] === null ? match : String(vars[name]));
 }
 
 export const regions = [

@@ -279,3 +279,37 @@ export const CARD_TEMPLATES = [
   { id: "event", name: "Event", hint: "Built for booths and badges" },
   { id: "services", name: "Professional Services", hint: "Services and booking" },
 ] as const;
+
+/* ------------------------------------------------------------------ */
+/*  Notifications (table `notifications`, migration 20261218020000)    */
+/* ------------------------------------------------------------------ */
+
+export type NotificationCategory = "connections" | "followups" | "billing" | "account" | "announcements" | "admin";
+
+/** Categories a user may turn off; billing and account are always delivered. */
+export type NotificationPrefs = Partial<Record<"connections" | "followups" | "announcements" | "admin", boolean>>;
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  category: NotificationCategory;
+  data: Record<string, unknown>;
+  /** Only announcements carry stored text; everything else is rendered from kind + data. */
+  title: string | null;
+  body: string | null;
+  link: string;
+  read_at: string | null;
+  created_at: string;
+}
+
+export type AnnouncementAudience = "all" | "paid" | "free";
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  link: string;
+  audience: AnnouncementAudience;
+  recipients: number;
+  created_at: string;
+}
