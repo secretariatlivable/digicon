@@ -28,13 +28,16 @@ import { cn } from "@/lib/utils";
 import AppShell from "@/components/layout/AppShell";
 import { AccountUnavailable } from "@/components/layout/AccountUnavailable";
 
+// Header order set by Alvin (Dec 2026). Contact Us opens the Support page's
+// contact form; the page scrolls to #contact on arrival (useHashLanding).
 const PUBLIC_LINKS = [
-  { to: "/pricing", label: "Pricing" },
-  { to: "/use-cases", label: "Use Cases" },
   { to: "/blog", label: "Blog" },
+  { to: "/use-cases", label: "Use Cases" },
   { to: "/resources", label: "Resources" },
   { to: "/about", label: "About" },
+  { to: "/pricing", label: "Pricing" },
   { to: "/faq", label: "FAQ" },
+  { to: "/support#contact", label: "Contact Us" },
 ];
 
 const FOOTER_LINKS = [
