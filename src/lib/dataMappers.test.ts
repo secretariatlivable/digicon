@@ -81,6 +81,31 @@ describe("users", () => {
   });
 });
 
+describe("user preferences (language, theme, notifications)", () => {
+  const base = {
+    id: "u", email: "a@b.c", full_name: "A", role: "owner", plan: "free", title: null,
+    company_name: null, phone: null, avatar_url: null, networking_goal: null, onboarded: true,
+  };
+
+  it("reads language, theme and notification preferences, with safe defaults", () => {
+    expect(userFromProfile({ ...base, language: "fil", theme: "light", notification_prefs: { followups: false } }))
+      .toMatchObject({ language: "fil", theme: "light", notification_prefs: { followups: false } });
+    expect(userFromProfile({ ...base, language: "tl-XX", theme: "neon", notification_prefs: null }))
+      .toMatchObject({ language: "en", theme: "system", notification_prefs: {} });
+  });
+
+  it("writes language, theme and notification preferences when sent", () => {
+    expect(profileUpdateFromPatch({ language: "fil", theme: "dark", notification_prefs: { connections: false } }))
+      .toEqual({ language: "fil", theme: "dark", notification_prefs: { connections: false } });
+  });
+
+  it("drops unknown language and theme values and non-boolean preferences", () => {
+    expect(profileUpdateFromPatch({ language: "xx", theme: "neon" } as never)).toEqual({});
+    expect(profileUpdateFromPatch({ notification_prefs: { connections: "no", billing: false } } as never))
+      .toEqual({ notification_prefs: {} });
+  });
+});
+
 describe("relationships", () => {
   it("drops server-owned fields from writes", () => {
     const write = relationshipWrite({ name: "Ana", source: "public_card", user_id: "x", id: "y" } as never);

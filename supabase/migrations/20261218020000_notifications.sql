@@ -12,6 +12,7 @@
      - `notifications`  one row per user per event. `dedupe_key` makes scheduled jobs idempotent.
      - `announcements`  the Super Admin's announcement history.
      - `profiles.notification_prefs` jsonb of category → boolean (absent = on).
+     - `profiles.theme` light | dark | system (language already lives in `profiles.language`).
 
   3. New functions
      - `digicon_notify(...)`                        internal: create one notification (prefs + dedupe).
@@ -89,6 +90,17 @@ CREATE TABLE IF NOT EXISTS public.announcements (
 
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS notification_prefs jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+-- Theme choice follows the user across devices (language already lives in profiles.language).
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS theme text NOT NULL DEFAULT 'system';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'profiles_theme_check') THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_theme_check CHECK (theme IN ('light', 'dark', 'system'));
+  END IF;
+END $$;
 
 /* ------------------------------------------------------------------ */
 /*  Security                                                           */

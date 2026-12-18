@@ -24,7 +24,7 @@ import {
 } from "@/lib/supabase";
 import { apiGet, appUrl } from "@/lib/api";
 import { toAccountState, type AccountState, type MeResponse } from "@/lib/account";
-import type { Language } from "@/lib/i18n";
+import type { NotificationPrefs, ThemeChoice } from "@/types";
 import { queryClient } from "@/lib/queryClient";
 import {
   classifyEmailSendError,
@@ -53,6 +53,9 @@ export type AuthUser = {
   socials: { label: string; url: string }[];
   /** End of the paid term (ISO), or null when free or open-ended. */
   plan_expires_at: string | null;
+  language: "en" | "fil";
+  theme: ThemeChoice;
+  notification_prefs: NotificationPrefs;
 };
 
 export type AuthContextType = {
@@ -289,29 +292,3 @@ export function useAuth(): AuthContextType {
   return ctx;
 }
 
-const LANGUAGE_KEY = "digicon.language";
-
-function readStoredLanguage(): Language {
-  try {
-    const stored = window.localStorage.getItem(LANGUAGE_KEY);
-    if (stored === "en" || stored === "fil") return stored as Language;
-  } catch {
-    // Storage can be unavailable (private mode); fall back to the default.
-  }
-  return "en";
-}
-
-export function useLanguage(): [Language, (next: Language) => void] {
-  const [lang, setLangState] = useState<Language>(readStoredLanguage);
-
-  const setLang = useCallback((next: Language) => {
-    setLangState(next);
-    try {
-      window.localStorage.setItem(LANGUAGE_KEY, next);
-    } catch {
-      // Preference stays in memory for this page load.
-    }
-  }, []);
-
-  return [lang, setLang];
-}

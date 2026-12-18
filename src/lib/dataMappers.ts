@@ -1,7 +1,7 @@
 // Pure translation between DigiCon's API shapes (src/types) and the Supabase
 // schema (supabase/migrations). No network here, so every rule is unit-tested
 // in dataMappers.test.ts.
-import type { CardInput, DigitalCard, FollowUp, Relationship, RelationshipInput, Social, User } from "@/types";
+import type { CardInput, DigitalCard, FollowUp, Relationship, RelationshipInput, Social, User, NotificationPrefs, ThemeChoice } from "@/types";
 
 /* ------------------------------------------------------------------ */
 /*  Routing                                                            */
@@ -130,6 +130,9 @@ export type ProfileRow = {
   website?: string | null;
   socials?: Social[] | null;
   plan_expires_at?: string | null;
+  language?: string | null;
+  theme?: string | null;
+  notification_prefs?: Record<string, unknown> | null;
 };
 
 export const PROFILE_COLUMNS =
@@ -166,16 +169,48 @@ export function userFromProfile(row: ProfileRow): User {
     website: row.website ?? "",
     socials: (row.socials ?? []).map((s) => ({ label: s.label ?? "", url: s.url ?? "" })),
     plan_expires_at: plan === "free" || isAdmin ? null : (row.plan_expires_at ?? null),
+    language: asLanguage(row.language) ?? "en",
+    theme: asTheme(row.theme) ?? "system",
+    notification_prefs: cleanPrefs(row.notification_prefs),
   };
 }
 
+const PREF_KEYS = ["connections", "followups", "announcements", "admin"] as const;
+
+function asLanguage(v: unknown): User["language"] | null {
+  return v === "en" || v === "fil" ? v : null;
+}
+
+function asTheme(v: unknown): ThemeChoice | null {
+  return v === "light" || v === "dark" || v === "system" ? v : null;
+}
+
+/** Keeps only the switchable categories with real booleans (billing/account can't be turned off). */
+function cleanPrefs(v: unknown): NotificationPrefs {
+  const out: NotificationPrefs = {};
+  if (!v || typeof v !== "object") return out;
+  for (const key of PREF_KEYS) {
+    const value = (v as Record<string, unknown>)[key];
+    if (typeof value === "boolean") out[key] = value;
+  }
+  return out;
+}
+
 export type ProfilePatch = Partial<
-  Pick<User, "name" | "title" | "company" | "phone" | "avatar_url" | "networking_goal" | "website" | "socials">
+  Pick<User, "name" | "title" | "company" | "phone" | "avatar_url" | "networking_goal" | "website" | "socials"
+    | "language" | "theme" | "notification_prefs">
 >;
 
 /** Only the fields that were sent (FastAPI's exclude-None semantics). */
-export function profileUpdateFromPatch(patch: ProfilePatch): Record<string, string | Social[]> {
-  const columns: Record<keyof ProfilePatch, string> = {
+export function profileUpdateFromPatch(patch: ProfilePatch): Record<string, string | Social[] | NotificationPrefs> {
+  const update: Record<string, string | Social[] | NotificationPrefs> = {};
+  const language = asLanguage(patch.language);
+  if (language) update.language = language;
+  const theme = asTheme(patch.theme);
+  if (theme) update.theme = theme;
+  if (patch.notification_prefs !== undefined) update.notification_prefs = cleanPrefs(patch.notification_prefs);
+
+  const columns: Record<Exclude<keyof ProfilePatch, "language" | "theme" | "notification_prefs">, string> = {
     name: "full_name",
     title: "title",
     company: "company_name",
@@ -185,8 +220,7 @@ export function profileUpdateFromPatch(patch: ProfilePatch): Record<string, stri
     website: "website",
     socials: "socials",
   };
-  const update: Record<string, string | Social[]> = {};
-  for (const [key, column] of Object.entries(columns) as [keyof ProfilePatch, string][]) {
+  for (const [key, column] of Object.entries(columns) as [keyof typeof columns, string][]) {
     const value = patch[key];
     if (key === "socials") {
       if (Array.isArray(value)) update[column] = value.map((s) => ({ label: s.label, url: s.url }));

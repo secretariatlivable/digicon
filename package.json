@@ -56,6 +56,7 @@
     "@babel/traverse": "7.29.7",
     "@babel/types": "7.29.7",
     "@tailwindcss/vite": "4.3.3",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "24.13.3",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",

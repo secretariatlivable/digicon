@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Award, Leaf, TreePine, Factory, Sparkles, Users, Network, RefreshCw, Star } from 'lucide-react';
-import { useAuth, useLanguage } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18nContext';
 import { translate, type TranslationKey } from '@/lib/i18n';
 import { supabase, type EcoStats, type Badge } from '@/lib/supabase';
 import { GlassCard, Spinner } from '@/components/ui/GlassCard';

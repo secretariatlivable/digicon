@@ -19,7 +19,15 @@ export interface User {
   socials: Social[];
   /** End of a paid term (ISO); null for free or open-ended plans. */
   plan_expires_at: string | null;
+  /** Interface language (profiles.language). */
+  language: "en" | "fil";
+  /** Light / dark / follow the device (profiles.theme). */
+  theme: ThemeChoice;
+  /** Notification categories the user turned off (absent = on). */
+  notification_prefs: NotificationPrefs;
 }
+
+export type ThemeChoice = "light" | "dark" | "system";
 
 export interface Social {
   label: string;

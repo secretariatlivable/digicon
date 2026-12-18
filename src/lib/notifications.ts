@@ -2,7 +2,7 @@
 // (triggers + the daily job); the app reads, marks read and deletes its own.
 // RLS scopes every query to the signed-in user, so reads don't filter by user_id.
 import { supabase } from "@/lib/supabase";
-import type { Announcement, AnnouncementAudience, AppNotification, NotificationPrefs } from "@/types";
+import type { Announcement, AnnouncementAudience, AppNotification } from "@/types";
 
 const COLUMNS = "id, kind, category, data, title, body, link, read_at, created_at";
 
@@ -64,10 +64,7 @@ export function subscribeNotifications(
   };
 }
 
-export async function saveNotificationPrefs(userId: string, prefs: NotificationPrefs): Promise<void> {
-  const { error } = await supabase.from("profiles").update({ notification_prefs: prefs }).eq("id", userId);
-  if (error) throw error;
-}
+// Preferences are saved with the profile: apiPatch("/auth/profile", { notification_prefs }).
 
 /* ------------------------------ admin ------------------------------ */
 

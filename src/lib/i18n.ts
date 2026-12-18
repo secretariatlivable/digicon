@@ -580,6 +580,11 @@ const fil: Record<TranslationKey, string> = {
 
 const translations: Record<Language, Record<TranslationKey, string>> = { en, fil };
 
+/** Test hook: the English keys and a Filipino lookup, for the completeness test. */
+export function __dictionaryForTests() {
+  return { enKeys: Object.keys(en) as TranslationKey[], filPhrase: (k: TranslationKey) => fil[k] };
+}
+
 export type TranslateVars = Record<string, string | number>;
 export type Translate = (key: TranslationKey, vars?: TranslateVars) => string;
 

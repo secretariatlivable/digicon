@@ -4,7 +4,8 @@ import {
   ChevronDown, Compass, Contact, Handshake, LayoutGrid, Menu, Network, Route,
   ShieldCheck, Sparkles, Users, X,
 } from 'lucide-react';
-import { useAuth, useLanguage } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18nContext';
 import { translate } from '@/lib/i18n';
 import { GlassButton } from '@/components/ui/GlassCard';
 import { DigiConLogo } from '@/components/brand/DigiConLogo';

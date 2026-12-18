@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { User, Globe, Bell, Palette, Users, CreditCard, Check, Save, Moon, Sun, Monitor } from 'lucide-react';
-import { useAuth, useLanguage } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18nContext';
 import { useTheme } from '@/components/theme-provider';
 import { translate, type TranslationKey, regions } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';

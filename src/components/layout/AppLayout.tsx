@@ -4,7 +4,8 @@ import {
   LayoutDashboard, CreditCard, Users, BarChart3, Settings,
   Leaf, LogOut, Menu, X
 } from 'lucide-react';
-import { useAuth, useLanguage } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18nContext';
 import { translate, type TranslationKey } from '@/lib/i18n';
 import { DigiConLogo } from '@/components/brand/DigiConLogo';
 

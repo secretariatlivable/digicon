@@ -3,7 +3,8 @@ import {
   Users, Plus, Search, Download, RefreshCw, Trash2, Edit3, X,
   Check, Mail, Phone, Building2
 } from 'lucide-react';
-import { useAuth, useLanguage } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18nContext';
 import { translate, type TranslationKey } from '@/lib/i18n';
 import { supabase, type Contact } from '@/lib/supabase';
 import { GlassCard, GlassButton, GlassInput, GlassLabel, GlassTextarea, GlassSelect, Spinner, EmptyState, Badge } from '@/components/ui/GlassCard';
