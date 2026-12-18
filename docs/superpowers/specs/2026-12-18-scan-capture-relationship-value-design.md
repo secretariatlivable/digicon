@@ -94,7 +94,7 @@ S = 0.35·R + 0.25·F + 0.25·Q + 0.15·D
 | Reciprocity Q | `0.5·I + 0.5·W` | I = 1 if they shared their details with you (public card, QR, card), 0.5 if typed in. W = share of those n interactions that were two-way (meeting, call, reply received). |
 | Depth D | filled / 7 | Of: email, phone, company, position, where met, interest, notes. |
 
-A freshly scanned contact met today scores ≈ 76; a typed-in one ≈ 70 (the old default). Untouched for 60 days, both fall below 40.
+Worked examples (unit-tested): a contact scanned today with five details filled scores **78**; the same contact typed in scores **59**, because nothing yet shows the tie is two-way. Logging a call or meeting closes most of that gap. Sixty days without contact takes about 26 points off either.
 
 ### 2. Face value FV: what the relationship is worth today
 
@@ -125,7 +125,8 @@ Each number carries a one-line explanation in the UI, for example: *"Strength 76
 
 - `relationships.decision_role text NOT NULL DEFAULT ''` (checked against the four roles or empty).
 - `relationships.currency text NOT NULL DEFAULT 'PHP'` (`^[A-Z]{3}$`).
-- `relationships_source_check` widened to `manual | public_card | qr_scan | card_scan`.
+- `relationships_source_check` widened to `manual | public_card | qr_scan | card_scan`; the guard trigger lets a user label their own capture as a scan but still reserves `public_card` for `connect_from_public_card()`.
+- A scanned capture opens its timeline with a two-way "Met in person" interaction (typed captures keep "Added to network").
 - `relationships_with_next_action` recreated with `interactions_90d` and `two_way_90d`.
 - `card_scans` table (user_id, created_at) for the monthly quota. Users can read their own rows; only the service role writes.
 

@@ -300,10 +300,14 @@ const routes: Route[] = [
     "POST",
     "/relationships",
     async ({ body }) => {
+      // A scan may label the capture; anything else (public_card included) is
+      // recorded as manual by the database guard trigger.
+      const requested = (body as { source?: unknown }).source;
+      const source = requested === "qr_scan" || requested === "card_scan" ? requested : "manual";
       const row = must(
         await supabase
           .from("relationships")
-          .insert(relationshipWrite(body as RelationshipInput))
+          .insert({ ...relationshipWrite(body as RelationshipInput), source })
           .select("id")
           .single<{ id: string }>(),
       );
@@ -450,6 +454,9 @@ const routes: Route[] = [
         (p) => ({ ...p, amount: Number(p.amount) }),
       ),
   ],
+  /* ---- capture ---- */
+  ["POST", "/scan/card", ({ body }) => invokeFunction("scan-business-card", body)],
+
   ["POST", "/payments/checkout", ({ body }) => invokeFunction("stripe-checkout", body)],
   [
     "GET",

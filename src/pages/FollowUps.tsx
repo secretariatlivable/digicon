@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiDelete, apiGet, apiPatch } from "@/lib/api";
 import type { FollowUp } from "@/types";
-import { AddContactDialog } from "@/pages/Contacts";
+import { AddConnectionDialog } from "@/components/contacts/AddConnectionDialog";
 
 const FILTERS = [
   { id: "open", label: "Open" },
@@ -131,7 +131,7 @@ export default function FollowUps() {
         ))}
       </ul>
 
-      <AddContactDialog open={addOpen} onOpenChange={setAddOpen} />
+      <AddConnectionDialog open={addOpen} onOpenChange={setAddOpen} />
     </div>
   );
 }
