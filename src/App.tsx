@@ -36,6 +36,7 @@ const Settings = lazy(() => import("@/pages/Settings"));
 const Admin = lazy(() => import("@/pages/Admin"));
 const Pricing = lazy(() => import("@/pages/Pricing"));
 const InfoPage = lazy(() => import("@/pages/InfoPage"));
+const About = lazy(() => import("@/pages/About"));
 const SupportPage = lazy(() => import("@/pages/SupportPage"));
 // "Sign in with DigiCon" consent screen for Supabase's OAuth 2.1 server. Public:
 // the page sends signed-out visitors to /login and back.
@@ -51,7 +52,6 @@ const PaymentSuccess = lazy(() => import("@/pages/Billing").then((m) => ({ defau
 
 // Define every public informational route served by the shared information page.
 const INFO_PATHS = [
-  "/about",
   "/faq",
   "/use-cases",
   "/resources",
@@ -84,6 +84,7 @@ export default function App() {
         <Route path="/signup" element={<Signup />} />
         {/* Render public commercial content. */}
         <Route path="/pricing" element={<Pricing />} />
+        <Route path="/about" element={<About />} />
         <Route path="/support" element={<SupportPage />} />
         <Route path="/blog" element={<Blog />} />
         <Route path="/blog/:slug" element={<BlogArticle />} />
