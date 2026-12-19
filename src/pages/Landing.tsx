@@ -17,9 +17,9 @@ import {
 } from "lucide-react";
 import { PublicLayout } from "@/components/layout/Layouts";
 import BrandImage from "@/components/brand/BrandImage";
+import BannerImage, { type BannerName } from "@/components/brand/BannerImage";
 import { Avatar, StatusBadge } from "@/components/kit";
 import { Button } from "@/components/ui/button";
-import { FlowStrip } from "@/components/ui/FlowStrip";
 import { GlassCard } from "@/components/ui/GlassCard";
 import {
   Section,
@@ -30,6 +30,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { publicAsset } from "@/lib/publicAsset";
+import { useHashLanding } from "@/lib/navigation";
 
 const GOLD_BUTTON =
   "min-h-[48px] border border-[#f8e49b]/80 bg-gradient-to-b from-[#fff1a4] via-[#d4af37] to-[#9c6b10] text-[#061a3a] shadow-[0_10px_28px_rgba(212,175,55,0.28)] hover:from-[#fff9c9] hover:via-[#e7c75b] hover:to-[#b57a12] hover:text-[#04142e]";
@@ -390,7 +391,7 @@ function StorySection({
   eyebrow: string;
   title: string;
   lead: string;
-  image: "connect" | "share" | "remember" | "grow" | "male";
+  image: BannerName;
   alt: string;
   reverse?: boolean;
   children?: ReactNode;
@@ -415,9 +416,10 @@ function StorySection({
       className="overflow-hidden p-1"
       aria-label={alt}
     >
-      <BrandImage
+      <BannerImage
         name={image}
         alt={alt}
+        className="rounded-[0.65rem]"
         testId={`${testId}-image`}
       />
     </GlassCard>
@@ -449,6 +451,8 @@ const loadMotionFeatures = () => import("@/lib/motionFeatures").then((mod) => mo
 export default function Landing() {
   const { user } = useAuth();
   const startHref = user ? "/dashboard" : "/signup";
+  // Scroll to #section when arriving from another page (e.g. About → "See How It Works").
+  useHashLanding();
 
   return (
     <LazyMotion features={loadMotionFeatures} strict>
@@ -591,24 +595,28 @@ export default function Landing() {
       <Section
         id="how-it-works"
         size="md"
+        width="wide"
         bordered
         aria-labelledby="journey-title"
       >
         <SectionHeading
           id="journey-title"
           kicker="How it works"
-          title="Identity → Share → Connect → Remember → Follow Up → Grow"
+          title="Six steps from a first hello to a growing network"
           lede="DigiCon makes each step of professional networking deliberate, memorable, and measurable."
         />
 
-        <FlowStrip
-          className="mt-10"
-          steps={JOURNEY.map((step) => ({
-            label: step.title,
-            icon: step.icon,
-            href: step.href,
-          }))}
-        />
+        <figure
+          className="mt-10 overflow-hidden rounded-2xl border border-[#d4af37]/30 shadow-[0_18px_50px_rgba(3,12,32,0.45)]"
+          data-testid="landing-how-it-works-banner"
+        >
+          <BannerImage
+            name="steps-to-meaning"
+            sizes="(min-width: 1344px) 1280px, 100vw"
+            alt="Steps to meaningful connections for growth: 1. Identity, create your digital identity; 2. Share your DigiCon card; 3. Connect, build valuable connections; 4. Remember, keep track of your contacts; 5. Follow Up, nurture your relationships; 6. Grow, turn connections into opportunities."
+            testId="landing-how-it-works-image"
+          />
+        </figure>
 
         <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {JOURNEY.map((step, index) => {
@@ -648,8 +656,8 @@ export default function Landing() {
         eyebrow="Create & Share"
         title="Your identity, ready to hand over in one tap"
         lead="Build your DigiCon card once, then share it the way the moment allows — scan the QR at a booth, drop the link in chat, tap phones over NFC, or keep it in your digital wallet."
-        image="share"
-        alt="DigiCon user sharing a digital business card through QR code, link, NFC, email, chat, and a digital wallet"
+        image="how-to-create"
+        alt="Professionals creating a DigiCon card on a laptop and sharing it by phone QR code at an event, a shop counter, and outdoors"
         testId="landing-section-share"
       >
         <ul
@@ -682,8 +690,8 @@ export default function Landing() {
         eyebrow="Connect"
         title="Both sides walk away with something useful"
         lead="When someone opens your card, they can save your contact or send theirs straight back — no signup and no app installation required. Their details land in your workspace with the context of how you met."
-        image="male"
-        alt="DigiCon professional networking profile with QR code, contact information, social links, and connection options"
+        image="meaningful-connections"
+        alt="Colleagues around a table connecting through DigiCon profiles on their phones, with their network linked on screen"
         reverse
         testId="landing-section-connect"
       >
@@ -697,8 +705,8 @@ export default function Landing() {
         eyebrow="Remember"
         title="The conversation stays attached to the person"
         lead="DigiCon keeps the details that matter weeks after the meeting: where you met, when you met, what you discussed, what they need, and where the relationship stands."
-        image="remember"
-        alt="DigiCon relationship record showing meeting context, discussion notes, shared purpose, and a next action"
+        image="relationship-health-signals"
+        alt="Two professionals reviewing DigiCon relationship health, built from seven signals: engagement activity, response timeliness, interaction quality, shared interests, network growth, mutual value, and renewed interest"
         testId="landing-section-remember"
       >
         <dl
@@ -789,8 +797,8 @@ export default function Landing() {
         eyebrow="Grow"
         title="See whether your network is actually growing"
         lead="Connections, follow-ups, meetings, opportunities, and relationship health — the numbers that tell you who to re-engage and where your best introductions come from."
-        image="grow"
-        alt="DigiCon networking analytics dashboard showing connections, follow-ups, meetings, opportunities, and relationship health"
+        image="digital-leadership"
+        alt="A local official, students, a public servant, and older residents using DigiCon together outside a municipal hall, under the banner A Digitally Connected Philippines"
         reverse
         testId="landing-section-grow"
       >
