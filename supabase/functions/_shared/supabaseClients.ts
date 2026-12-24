@@ -5,7 +5,7 @@
  * automatically on hosted projects):
  *   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
  *   APP_ALLOWED_ORIGINS   comma-separated SPA origins, e.g.
- *                         https://digicon.asilvainnovations.com,http://localhost:3000
+ *                         https://www.digicon.online,http://localhost:3000
  *                         (WALLET_ALLOWED_ORIGINS is still read as a legacy
  *                         fallback; with neither set, only the live site is allowed)
  * Optional:

@@ -77,4 +77,4 @@ Two runs never overlap, and a running deploy is never cancelled mid-migration.
 Auth settings are configured in the dashboard, not here (`supabase/config.toml`
 only drives local development). Under **Authentication → URL Configuration**,
 the redirect URLs should be only the live site
-(`https://digicon.asilvainnovations.com/**`), the GitHub Pages mirror and localhost.
+(`https://www.digicon.online/**`), the GitHub Pages mirror and localhost.

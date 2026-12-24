@@ -18,27 +18,27 @@ import {
   verifyStripeSignature,
 } from "../../supabase/functions/_shared/stripe";
 
-const ALLOWED = parseOrigins("https://digicon.asilvainnovations.com, https://user.github.io/ ,*");
+const ALLOWED = parseOrigins("https://www.digicon.online, https://user.github.io/ ,*");
 
 describe("parseOrigins", () => {
   it("normalises and drops wildcards", () => {
-    expect(ALLOWED).toEqual(["https://digicon.asilvainnovations.com", "https://user.github.io"]);
+    expect(ALLOWED).toEqual(["https://www.digicon.online", "https://user.github.io"]);
   });
 });
 
 describe("returnBase", () => {
   it("accepts an allowed origin and keeps the deploy base path", () => {
-    expect(returnBase("https://digicon.asilvainnovations.com/", ALLOWED)).toBe("https://digicon.asilvainnovations.com");
+    expect(returnBase("https://www.digicon.online/", ALLOWED)).toBe("https://www.digicon.online");
     expect(returnBase("https://user.github.io/digicon/", ALLOWED)).toBe("https://user.github.io/digicon");
   });
 
   it.each([
     "https://evil.example.com/",
-    "https://digicon.asilvainnovations.com.evil.com/",
+    "https://www.digicon.online.evil.com/",
     "javascript:alert(1)",
-    "https://user@digicon.asilvainnovations.com/",
-    "https://digicon.asilvainnovations.com/?next=evil",
-    "https://digicon.asilvainnovations.com/#x",
+    "https://user@www.digicon.online/",
+    "https://www.digicon.online/?next=evil",
+    "https://www.digicon.online/#x",
     "https://user.github.io/digicon/../evil",
     "not a url",
   ])("rejects %s", (url) => {
@@ -99,7 +99,7 @@ describe("oauthClientId", () => {
 
 describe("app origin defaults", () => {
   it("is the live site, never the unowned digicon.cards", () => {
-    expect(DEFAULT_APP_ORIGIN).toBe("https://digicon.asilvainnovations.com");
+    expect(DEFAULT_APP_ORIGIN).toBe("https://www.digicon.online");
   });
 
   it("resolveAllowedOrigins takes the first setting with an origin, else the live site", () => {
@@ -130,8 +130,8 @@ describe("publicCardUrl", () => {
   const id = "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b";
 
   it("links by slug, which is what /c/:slug resolves", () => {
-    expect(publicCardUrl("https://digicon.asilvainnovations.com/", { id, slug: "maria-santos" })).toBe(
-      "https://digicon.asilvainnovations.com/c/maria-santos");
+    expect(publicCardUrl("https://www.digicon.online/", { id, slug: "maria-santos" })).toBe(
+      "https://www.digicon.online/c/maria-santos");
   });
 
   it("encodes the slug and falls back to the id only without one", () => {
