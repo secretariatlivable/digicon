@@ -1,0 +1,720 @@
+# .github/workflows/upload-release-asset.yml
+#
+# Turns an uploaded .zip, .patch or .bundle file into a new branch, a commit
+# with a generated name and description, and a pull request into main.
+# Nothing reaches main until someone merges that pull request.
+#
+# Three ways to start it, all from the browser:
+#   1. Up to 25 MB: on the repository's front page choose Add file > Upload
+#      files, drop the file in, and commit. The run starts by itself.
+#   2. Larger files: attach the file to a release, then Actions > this workflow
+#      > Run workflow, with the release's tag_name (and asset_name).
+#   3. A public link: Run workflow with asset_url. Add tag_name to also attach
+#      the file to that release.
+#
+# One-time setting, so the pull request can be opened automatically:
+#   Settings > Actions > General > Workflow permissions >
+#   "Allow GitHub Actions to create and approve pull requests".
+#   Without it the branch and commit are still made, and the run summary has a
+#   link that opens the pull request form already filled in.
+#
+# How each type is applied:
+#   .zip     Files are added or replaced at the same path. Never deletes files.
+#   .patch   Applied as a git patch (git diff or git format-patch output).
+#   .bundle  The bundled branch is merged into the new branch as one commit.
+#
+# When a merge into main changes supabase/functions/ or adds a migration, the
+# second job updates the live Supabase project:
+#   Functions   Only the changed ones are deployed. Each keeps its live JWT setting.
+#   Migrations  Only files ADDED by that merge run, once each, and only when the
+#               name starts with a timestamp, such as 20261222093000_add_x.sql.
+#   It needs two repository secrets (Settings > Secrets and variables > Actions):
+#     SUPABASE_ACCESS_TOKEN  from supabase.com/dashboard/account/tokens
+#     SUPABASE_DB_PASSWORD   the database password (only used for migrations)
+#
+# Vercel CI runs the turbo.json tasks tagged "ci" on every push by itself. It has
+# to be switched on once: add the secret VERCEL_TOKEN (vercel.com/account/tokens),
+# then Run workflow with "enable_vercel_ci" ticked.
+#
+# Changes to .github/workflows/ are left out and listed in the pull request,
+# because GitHub does not let a workflow's own token change workflow files.
+
+name: Upload files to a pull request
+
+on:
+  push:
+    branches-ignore:
+      - "upload/**"
+    # "*" does not match "/", so only files in the top folder start a run.
+    paths:
+      - "*.zip"
+      - "*.patch"
+      - "*.bundle"
+      - "supabase/functions/**"
+      - "supabase/migrations/**"
+  workflow_dispatch:
+    inputs:
+      asset_url:
+        description: Public HTTPS link to a .zip, .patch or .bundle file (leave empty to use a file already on a release)
+        required: false
+        type: string
+      tag_name:
+        description: Release tag (for example, v1.0.0). With a link, the file is also attached to this release
+        required: false
+        type: string
+      asset_name:
+        description: File name, for example update.zip (leave empty to detect it)
+        required: false
+        type: string
+      commit_title:
+        description: Commit name (leave empty to generate one)
+        required: false
+        type: string
+      open_pull_request:
+        description: Create the branch and pull request (untick to only attach the file to the release)
+        required: false
+        default: true
+        type: boolean
+      deploy_functions:
+        description: Only deploy these Supabase functions from main now (names separated by spaces, or "all")
+        required: false
+        type: string
+      enable_vercel_ci:
+        description: Only switch on Vercel CI for this repository (one time)
+        required: false
+        default: false
+        type: boolean
+      vercel_team:
+        description: Vercel team slug that should own Vercel CI (leave empty for the token's default team)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  upload:
+    name: Create branch and pull request
+    if: github.event_name == 'push' || (inputs.deploy_functions == '' && !inputs.enable_vercel_ci)
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BASE_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Check out the main branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Collect the uploaded files
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+          ASSET_URL: ${{ inputs.asset_url }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; echo "**Not applied:** $1" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+
+          uploads="$RUNNER_TEMP/uploads"
+          mkdir -p "$uploads"
+          name_pattern='^[A-Za-z0-9][A-Za-z0-9._-]*\.(zip|patch|bundle)$'
+
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            # Only the files this push added or changed, not older leftovers.
+            if [[ "$BEFORE_SHA" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+              BEFORE_SHA=$(git merge-base "origin/$BASE_BRANCH" "$GITHUB_SHA")
+            fi
+            while IFS= read -r -d '' file; do
+              git show "$GITHUB_SHA:$file" > "$uploads/$file"
+            done < <(git diff -z --name-only --no-renames --diff-filter=AM "$BEFORE_SHA" "$GITHUB_SHA" -- \
+              ':(glob)*.zip' ':(glob)*.patch' ':(glob)*.bundle')
+          elif [[ -n "$ASSET_URL" ]]; then
+            [[ "$ASSET_URL" == https://* ]] || fail "asset_url must start with https://"
+            if [[ -z "$ASSET_NAME" ]]; then
+              ASSET_NAME="${ASSET_URL%%[?#]*}"
+              ASSET_NAME="${ASSET_NAME##*/}"
+            fi
+            [[ "$ASSET_NAME" =~ $name_pattern ]] || \
+              fail "Fill in asset_name with a simple file name that ends in .zip, .patch or .bundle"
+            curl --fail --location --show-error --silent \
+              --proto '=https' --proto-redir '=https' --tlsv1.2 \
+              --connect-timeout 30 --max-time 1800 \
+              --output "$uploads/$ASSET_NAME" "$ASSET_URL" || \
+              fail "The file could not be downloaded from asset_url. Check that the link is public."
+          elif [[ -n "$TAG_NAME" ]]; then
+            if [[ -n "$ASSET_NAME" ]]; then
+              [[ "$ASSET_NAME" =~ $name_pattern ]] || fail "asset_name must end in .zip, .patch or .bundle"
+              patterns=(--pattern "$ASSET_NAME")
+            else
+              patterns=(--pattern '*.zip' --pattern '*.patch' --pattern '*.bundle')
+            fi
+            gh release download "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --dir "$uploads" "${patterns[@]}" || \
+              fail "No matching file was found on release $TAG_NAME"
+          else
+            fail "Fill in asset_url, or the tag_name of a release that holds the file"
+          fi
+
+          count=0
+          for file in "$uploads"/*; do
+            [[ -e "$file" ]] || continue
+            name="${file##*/}"
+            size=$(stat -c%s "$file")
+            (( size > 0 )) || fail "$name is empty"
+            (( size < 2147483648 )) || fail "$name is 2 GiB or larger, which is over GitHub's release limit"
+            case "$name" in
+              *.zip) unzip -tqq "$file" > /dev/null 2>&1 || \
+                fail "$name is not a valid ZIP file, or it has a password. A link that opens a web page instead of the file also causes this." ;;
+              *.bundle) git bundle list-heads "$file" > /dev/null 2>&1 || fail "$name is not a valid git bundle" ;;
+            esac
+            count=$((count + 1))
+          done
+          if (( count == 0 )); then
+            echo "No new .zip, .patch or .bundle file in this push, so there is nothing to do." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
+      - name: Attach the file to the release
+        if: github.event_name == 'workflow_dispatch' && inputs.asset_url != '' && inputs.tag_name != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG_NAME" --repo "$GITHUB_REPOSITORY" \
+              --target "$BASE_BRANCH" --title "$TAG_NAME" --generate-notes
+          fi
+          gh release upload "$TAG_NAME" "$RUNNER_TEMP"/uploads/* --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Attached the file to release $TAG_NAME." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply the files and commit them to a new branch
+        id: apply
+        if: steps.collect.outputs.count != '0' && (github.event_name == 'push' || inputs.open_pull_request)
+        env:
+          COMMIT_TITLE: ${{ inputs.commit_title }}
+          ACTOR_ID: ${{ github.actor_id }}
+        shell: python3 {0}
+        run: |
+          import collections, email, email.policy, os, re, stat, subprocess, sys, zipfile
+          from pathlib import Path
+
+          ENV = os.environ
+          UPLOADS = Path(ENV["RUNNER_TEMP"]) / "uploads"
+          MAX_FILE = 100 * 1024 * 1024    # GitHub rejects larger files in a commit
+          MAX_TOTAL = 2 * 1024 ** 3
+          WORKFLOWS = ".github/workflows"
+
+
+          def fail(message):
+              print("::error::" + message.replace("%", "%25").replace("\n", "%0A"))
+              with open(ENV["GITHUB_STEP_SUMMARY"], "a") as out:
+                  out.write(f"**Not applied:** {message}\n\nNo branch was created and `{ENV['BASE_BRANCH']}` was not changed.\n")
+              sys.exit(1)
+
+
+          def git(*args, check=True):
+              result = subprocess.run(["git", *args], capture_output=True)
+              result.text = result.stdout.decode("utf-8", "replace")
+              result.error = result.stderr.decode("utf-8", "replace").strip()
+              if check and result.returncode:
+                  fail(f"git {args[0]} failed: {result.error}")
+              return result
+
+
+          def tracked():
+              return [p for p in git("ls-files", "-z").text.split("\0") if p]
+
+
+          def apply_zip(path, notes):
+              archive = zipfile.ZipFile(path)
+              files, skipped, total = {}, [], 0
+              for info in archive.infolist():
+                  name = info.filename.replace("\\", "/")
+                  if info.is_dir() or name.endswith("/"):
+                      continue
+                  parts = [p for p in name.split("/") if p != "."]
+                  if name.startswith("/") or ".." in parts or "" in parts or re.match(r"[A-Za-z]:", name):
+                      fail(f"{path.name} has an unsafe path: {name}")
+                  if stat.S_ISLNK(info.external_attr >> 16):
+                      fail(f"{path.name} has a symbolic link, which is not allowed: {name}")
+                  base = parts[-1]
+                  if "__MACOSX" in parts or base in (".DS_Store", "Thumbs.db", "desktop.ini") or base.startswith("._"):
+                      continue
+                  lower = [p.lower() for p in parts]
+                  secret = lower[-1] == ".env" or (lower[-1].startswith(".env.") and "example" not in lower[-1])
+                  if ".git" in lower or "node_modules" in lower or secret:
+                      skipped.append(lower[-1] if secret else ".git" if ".git" in lower else "node_modules")
+                      continue
+                  if info.file_size > MAX_FILE:
+                      fail(f"{name} in {path.name} is over 100 MB, GitHub's limit for one file")
+                  total += info.file_size
+                  files["/".join(parts)] = info
+              if total > MAX_TOTAL:
+                  fail(f"{path.name} unpacks to more than 2 GB")
+              if not files:
+                  fail(f"{path.name} has no files to add")
+              if skipped:
+                  notes.append("Left out for safety: " + ", ".join(f"`{s}`" for s in sorted(set(skipped))) + ".")
+
+              # A ZIP often wraps everything in one folder, such as "bird-2035-main/".
+              # Drop it only when what is inside lines up with this repository.
+              existing = tracked()
+              top_level = {p.split("/")[0] for p in existing}
+              wrappers = {p.split("/")[0] for p in files}
+              if len(wrappers) == 1 and all("/" in p for p in files):
+                  wrapper = wrappers.pop()
+                  if wrapper not in top_level and any(p.split("/")[1] in top_level for p in files):
+                      files = {p.split("/", 1)[1]: info for p, info in files.items()}
+                      notes.append(f"Removed the outer folder `{wrapper}/` that wrapped the ZIP's files.")
+
+              places = collections.defaultdict(list)
+              for p in existing:
+                  places[p.rsplit("/", 1)[-1]].append(p)
+              root = Path.cwd().resolve()
+              for name, info in files.items():
+                  target = root / name
+                  if target.is_dir() or not target.parent.resolve().is_relative_to(root):
+                      fail(f"{name} in {path.name} clashes with a folder or link in the repository")
+                  if "/" not in name and name not in existing and places[name]:
+                      notes.append(f"`{name}` was added to the top folder, but the repository already has "
+                                   f"`{places[name][0]}`. Check that this is the right place.")
+                  try:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                  except (FileExistsError, NotADirectoryError):
+                      fail(f"{name} in {path.name} needs a folder where the repository has a file")
+                  is_new = not target.exists()
+                  if target.is_symlink():
+                      target.unlink()
+                  target.write_bytes(archive.read(info))
+                  if is_new and (info.external_attr >> 16) & 0o111:
+                      target.chmod(0o755)
+              git("add", "-A")
+              return []
+
+
+          def apply_patch(path, notes):
+              data = path.read_bytes()
+              headers = re.findall(rb'^diff --git "?(\S+)', data, re.M) or re.findall(rb"^--- (\S+)", data, re.M)
+              real = [h for h in headers if h != b"/dev/null"]
+              strip = "-p1" if not real or any(h.startswith(b"a/") for h in real) else "-p0"
+              first = git("apply", "--index", "--whitespace=nowarn", strip, str(path), check=False)
+              if first.returncode:
+                  git("reset", "-q", "--hard")
+                  second = git("apply", "--3way", "--whitespace=nowarn", strip, str(path), check=False)
+                  if second.returncode:
+                      git("reset", "-q", "--hard")
+                      fail(f"{path.name} does not fit the current {ENV['BASE_BRANCH']} branch. It was probably made from "
+                           f"an older copy, so make it again from the latest files, or upload the full files as a "
+                           f"ZIP.\n\n```\n{first.error[:1500]}\n```")
+                  notes.append(f"`{path.name}` was made from an older copy, so it was combined with newer changes on "
+                               f"`{ENV['BASE_BRANCH']}`.")
+              commits = []
+              if re.match(rb"From [0-9a-f]{40,64} ", data):
+                  for chunk in re.split(rb"^(?=From [0-9a-f]{40,64} \w{3} \w{3} )", data, flags=re.M)[1:]:
+                      message = email.message_from_bytes(chunk.split(b"\n", 1)[1], policy=email.policy.default)
+                      subject = re.sub(r"^\[PATCH[^\]]*\]\s*", "", " ".join(str(message["subject"] or "").split()))
+                      if subject:
+                          commits.append(subject)
+              return commits
+
+
+          def apply_bundle(path, notes):
+              verified = git("bundle", "verify", str(path), check=False)
+              if verified.returncode:
+                  fail(f"{path.name} depends on commits this repository does not have. Make the bundle again with its "
+                       f"full history, or upload the files as a ZIP.")
+              git("fetch", "-q", "--no-tags", str(path), "+refs/*:refs/uploaded/*", "+HEAD:refs/uploaded/HEAD", check=False)
+              tips = set()
+              for line in git("bundle", "list-heads", str(path)).text.splitlines():
+                  sha = git("rev-parse", "-q", "--verify", line.split()[0] + "^{commit}", check=False).text.strip()
+                  if not sha:
+                      # A bundle without HEAD makes the combined fetch fail, so fetch the ref by name.
+                      git("fetch", "-q", "--no-tags", str(path), line.split()[1])
+                      sha = git("rev-parse", line.split()[0] + "^{commit}").text.strip()
+                  tips.add(sha)
+
+              def inside(a, b):
+                  return git("merge-base", "--is-ancestor", a, b, check=False).returncode == 0
+
+              tips = [t for t in tips if not inside(t, "HEAD")]
+              tips = [t for t in tips if not any(o != t and inside(t, o) for o in tips)]
+              if not tips:
+                  return []
+              if len(tips) > 1:
+                  fail(f"{path.name} holds more than one branch with new work. Make a bundle with only one branch.")
+              tip = tips[0]
+              if git("merge-base", "HEAD", tip, check=False).returncode:
+                  fail(f"{path.name} comes from a repository with a separate history, so it cannot be merged here. "
+                       f"Upload the files as a ZIP instead.")
+              commits = git("log", "--no-merges", "--reverse", "--format=%s", f"HEAD..{tip}").text.splitlines()
+              if git("merge", "--squash", tip, check=False).returncode:
+                  clashes = git("diff", "--name-only", "--diff-filter=U").text.split("\n")
+                  git("reset", "-q", "--hard")
+                  fail(f"{path.name} conflicts with newer changes on {ENV['BASE_BRANCH']} in: " + ", ".join(filter(None, clashes)))
+              return commits
+
+
+          def staged():
+              fields = git("diff", "--cached", "--raw", "-z", "--no-abbrev", "-M", "HEAD").text.split("\0")
+              changes, i = [], 0
+              while i < len(fields) and fields[i]:
+                  _, mode, _, sha, status = fields[i].split(" ")
+                  renamed = status[0] in "RC"
+                  changes.append((status[0], fields[i + 2] if renamed else fields[i + 1], mode, sha))
+                  i += 3 if renamed else 2
+              return changes
+
+
+          AREAS = [
+              (r"public/report/", "report pages"), (r"public/data/", "public data"), (r"public/assets/", "page assets"),
+              (r"public/[^/]+\.html$", "public pages"), (r"public/", "public files"),
+              (r"src/data/", "app data"), (r"src/", "app code"), (r"supabase/migrations/", "database migrations"),
+              (r"supabase/", "Supabase functions"), (r"apps-script/", "Apps Script"), (r"docs/|[^/]+\.md$", "documentation"),
+              (r"scripts/", "build scripts"), (r"tests/", "tests"), (r"\.github/", "GitHub settings"),
+          ]
+
+
+          def area(path):
+              return next((label for pattern, label in AREAS if re.match(pattern, path)), "project files")
+
+
+          def join(items):
+              return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+          def make_title(changes, commits):
+              if len(commits) == 1:
+                  return commits[0]
+              kinds = {c[0] for c in changes}
+              verb = {"A": "Add", "D": "Remove", "R": "Rename"}.get(next(iter(kinds)), "Update") if len(kinds) == 1 else "Update"
+              if len(changes) == 1:
+                  title = f"{verb} {changes[0][1]}"
+                  return title if len(title) <= 72 else f"{verb} {changes[0][1].rsplit('/', 1)[-1]}"
+              areas = [a for a, _ in collections.Counter(area(c[1]) for c in changes).most_common()]
+              count = f" ({len(changes)} files)"
+              for keep in range(min(3, len(areas)), 0, -1):
+                  names = areas[:keep] + (["more"] if keep < len(areas) else [])
+                  title = f"{verb} {join(names)}{count}"
+                  if len(title) <= 72:
+                      break
+              return title
+
+
+          def make_body(name, changes, commits, notes):
+              words = {"A": "added", "M": "updated", "D": "removed", "R": "renamed", "T": "changed type", "C": "copied"}
+              counts = collections.Counter(c[0] for c in changes)
+              lines = [f"Applied from {name}, uploaded by {ENV['GITHUB_ACTOR']}.",
+                       "Files: " + ", ".join(f"{n} {words[k]}" for k, n in counts.most_common()) + "."]
+              if len(commits) > 1:
+                  lines += ["", "Original commits:"] + [f"- {c}" for c in commits[:50]]
+                  if len(commits) > 50:
+                      lines.append(f"- and {len(commits) - 50} more")
+              for kind, word in words.items():
+                  paths = sorted(c[1] for c in changes if c[0] == kind)
+                  if paths:
+                      lines += ["", word.capitalize() + ":"] + [f"- {p}" for p in paths[:60]]
+                      if len(paths) > 60:
+                          lines.append(f"- and {len(paths) - 60} more")
+              if notes:
+                  lines += ["", "Notes:"] + ["- " + n.replace("`", "") for n in notes]
+              return "\n".join(lines)
+
+
+          actor = ENV["GITHUB_ACTOR"]
+          author = f"{actor} <{ENV['ACTOR_ID']}+{actor}@users.noreply.github.com>"
+          git("config", "user.name", "github-actions[bot]")
+          git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+          git("config", "core.quotePath", "false")
+
+          uploads = sorted(UPLOADS.iterdir())
+          stem = re.sub(r"[^a-z0-9]+", "-", uploads[0].stem.lower()).strip("-")[:40].strip("-") or "files"
+          branch = f"upload/{stem}-{ENV['GITHUB_RUN_NUMBER']}"
+          if ENV["GITHUB_RUN_ATTEMPT"] != "1":
+              branch += f"-{ENV['GITHUB_RUN_ATTEMPT']}"
+          git("switch", "-q", "-c", branch)
+
+          start = git("rev-parse", "HEAD").text.strip()
+          done, all_notes, unchanged = [], [], []
+          for path in uploads:
+              notes = []
+              handler = {".zip": apply_zip, ".patch": apply_patch, ".bundle": apply_bundle}[path.suffix]
+              commits = handler(path, notes)
+
+              held = [p for p in git("diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD", "--", WORKFLOWS).text.split("\0") if p]
+              if held:
+                  git("reset", "-q", "HEAD", "--", WORKFLOWS)
+                  git("clean", "-fdq", "--", WORKFLOWS)
+                  if any(p.startswith(WORKFLOWS + "/") for p in tracked()):
+                      git("checkout", "-q", "--", WORKFLOWS)
+                  notes.append("Not included, because GitHub does not let a workflow change workflow files. Update these "
+                               "by hand on GitHub: " + ", ".join(f"`{p}`" for p in held) + ".")
+
+              changes = staged()
+              for _, name, mode, sha in changes:
+                  if mode in ("120000", "160000"):
+                      fail(f"{path.name} adds a symbolic link or submodule, which is not allowed: {name}")
+                  if set(sha) != {"0"} and int(git("cat-file", "-s", sha).text) > MAX_FILE:
+                      fail(f"{name} is over 100 MB, GitHub's limit for one file")
+
+              functions = sorted({p.split("/")[2] for _, p, _, _ in changes
+                                  if re.match(r"supabase/functions/[^_./][^/]*/", p)})
+              added = [p.rsplit("/", 1)[-1] for kind, p, _, _ in changes
+                       if kind == "A" and re.match(r"supabase/migrations/[^/]+\.sql$", p)]
+              if functions:
+                  notes.append("Merging also deploys these to the live Supabase project: "
+                               + ", ".join(f"`{f}`" for f in functions) + ".")
+              for migration in added:
+                  if re.match(r"\d{12,14}_", migration):
+                      notes.append(f"Merging also runs `{migration}` on the live Supabase database, which has no automatic undo.")
+                  else:
+                      notes.append(f"`{migration}` will not run on Supabase, because its name does not start with a timestamp.")
+
+              # An upload committed to main should not stay there once it is applied.
+              cleanup = ENV["GITHUB_EVENT_NAME"] == "push" and path.name in tracked()
+              if cleanup:
+                  git("rm", "-q", "-f", "--", path.name)
+              all_notes += notes
+              if not changes:
+                  unchanged.append(path.name)
+                  if not cleanup:
+                      continue
+                  title = f"Remove uploaded {path.name}"
+                  body = (f"{path.name} only had workflow files, which have to be updated by hand." if held else
+                          f"Every change in {path.name} is already on {ENV['BASE_BRANCH']}.")
+              else:
+                  title = (ENV.get("COMMIT_TITLE") or "").strip() or make_title(changes, commits)
+                  body = make_body(path.name, changes, commits, notes)
+                  if cleanup:
+                      body += f"\n\nAlso removes the uploaded {path.name} from the top folder."
+              git("commit", "-q", "--no-verify", "--cleanup=whitespace", f"--author={author}", "-m", title, "-m", body)
+              done.append((path.name, title))
+
+          if not done:
+              with open(ENV["GITHUB_STEP_SUMMARY"], "a") as out:
+                  out.write(f"Nothing to commit from {', '.join(unchanged)}.\n\n")
+                  out.writelines(f"- {n}\n" for n in all_notes or [f"`{ENV['BASE_BRANCH']}` already has every change."])
+              sys.exit(0)
+
+          git("push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+
+          pr_title = done[0][1] if len(done) == 1 else f"Apply {len(done)} uploads: " + ", ".join(n for n, _ in done)
+          rows = []
+          for line in git("diff", "--numstat", "--no-renames", "-z", start, "HEAD").text.split("\0"):
+              if line:
+                  added, removed, name = line.split("\t", 2)
+                  rows.append((name, "binary" if added == "-" else f"+{added} / -{removed}"))
+          text = [f"Applies {', '.join(f'`{n}`' for n, _ in done)}, uploaded by {actor}.", ""]
+          if all_notes:
+              text += ["**Check before merging**", ""] + [f"- {n}" for n in all_notes] + [""]
+          text += ["| File | Lines added / removed |", "| --- | --- |"]
+          text += [f"| `{n.replace('|', chr(92) + '|')}` | {c} |" for n, c in rows[:200]]
+          if len(rows) > 200:
+              text.append(f"| and {len(rows) - 200} more files | |")
+          text += ["", "Look through **Files changed** for anything newer on "
+                   f"`{ENV['BASE_BRANCH']}` that this would replace, then choose **Merge pull request**."]
+          Path(ENV["RUNNER_TEMP"], "pr-title.txt").write_text(pr_title[:250])
+          Path(ENV["RUNNER_TEMP"], "pr-body.md").write_text("\n".join(text) + "\n")
+          with open(ENV["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"branch={branch}\n")
+
+      - name: Open the pull request
+        if: steps.apply.outputs.branch != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.apply.outputs.branch }}
+        run: |
+          set -euo pipefail
+          title=$(cat "$RUNNER_TEMP/pr-title.txt")
+          if url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE_BRANCH" --head "$BRANCH" \
+              --title "$title" --body-file "$RUNNER_TEMP/pr-body.md"); then
+            echo "### [Review and merge: $title]($url)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            query=$(jq -rn --arg t "$title" '"quick_pull=1&title=" + ($t | @uri)')
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$BASE_BRANCH...$BRANCH?$query"
+            echo "::warning::The branch $BRANCH is ready, but GitHub did not let this workflow open the pull request. Open it here: $url"
+            {
+              echo "### [Open the pull request: $title]($url)"
+              echo
+              echo "The branch is ready. To have the pull request open by itself next time, turn on"
+              echo "**Settings > Actions > General > Allow GitHub Actions to create and approve pull requests**."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          {
+            echo
+            cat "$RUNNER_TEMP/pr-body.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  supabase:
+    name: Update Supabase
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'push' || inputs.deploy_functions != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PROJECT_REF: vlhhkrzvygabrcyuhoxd
+    steps:
+      - name: Check out the merged code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find what changed
+        id: changes
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          REQUESTED: ${{ inputs.deploy_functions }}
+        run: |
+          set -euo pipefail
+          deployable() { [[ "$1" =~ ^[A-Za-z][A-Za-z0-9_-]*$ && -f "supabase/functions/$1/index.ts" ]]; }
+          names=""
+          migrations="$RUNNER_TEMP/migrations.txt"
+          : > "$migrations"
+
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            while IFS= read -r -d '' file; do
+              name="${file##*/}"
+              if [[ "$name" =~ ^[0-9]{12,14}_[A-Za-z0-9._-]+\.sql$ ]]; then
+                echo "$file" >> "$migrations"
+              else
+                echo "- Not run: \`$name\`, because its name is not a timestamp followed by a simple name." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            done < <(git diff -z --name-only --no-renames --diff-filter=A "$BEFORE_SHA" "$GITHUB_SHA" -- ':(glob)supabase/migrations/*.sql')
+
+            changed=$(git diff --name-only --no-renames "$BEFORE_SHA" "$GITHUB_SHA" -- supabase/functions | cut -d/ -f3 | sort -u)
+            # Shared code (_shared, import maps) can affect every function.
+            if grep -qE '^_|\.' <<< "$changed"; then REQUESTED="all"; else REQUESTED="${changed//$'\n'/ }"; fi
+          fi
+
+          if [[ "$REQUESTED" == "all" ]]; then
+            REQUESTED=$(find supabase/functions -mindepth 1 -maxdepth 1 -type d -printf '%f ')
+          fi
+          read -ra requested <<< "$REQUESTED"
+          for name in "${requested[@]}"; do
+            if deployable "$name"; then
+              names="$names $name"
+            elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+              [[ "$name" == _* ]] || echo "- Not deployed: \`$name\` has no index.ts. If it was deleted, remove it in the Supabase dashboard." >> "$GITHUB_STEP_SUMMARY"
+            elif [[ "$name" != _* ]]; then
+              echo "::error::There is no function called $name in supabase/functions"
+              exit 1
+            fi
+          done
+          echo "functions=${names# }" >> "$GITHUB_OUTPUT"
+          echo "migrations=$(wc -l < "$migrations")" >> "$GITHUB_OUTPUT"
+
+      - name: Run new migrations
+        if: steps.changes.outputs.migrations != '0'
+        env:
+          PGPORT: "5432"
+          PGDATABASE: postgres
+          PGUSER: postgres.vlhhkrzvygabrcyuhoxd
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PGSSLMODE: require
+        run: |
+          set -euo pipefail
+          if [[ -z "$PGPASSWORD" ]]; then
+            echo "::error::Add the repository secret SUPABASE_DB_PASSWORD, then choose Re-run failed jobs."
+            exit 1
+          fi
+          if [[ -z "$SUPABASE_ACCESS_TOKEN" ]]; then
+            echo "::error::Add the repository secret SUPABASE_ACCESS_TOKEN, then choose Re-run failed jobs."
+            exit 1
+          fi
+          # The pooler host differs per project, so ask Supabase for it.
+          PGHOST=$(curl --fail --silent --show-error --max-time 60 \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF/config/database/pooler" \
+            | jq -r 'map(select(.database_type != "READ_REPLICA"))[0].db_host // empty')
+          if [[ -z "$PGHOST" ]]; then
+            echo "::error::Supabase did not return a database host for $PROJECT_REF."
+            exit 1
+          fi
+          export PGHOST
+          run_sql() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+          run_sql -c "set client_min_messages = warning;
+            create schema if not exists supabase_migrations;
+            create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);"
+          while IFS= read -r file; do
+            name=$(basename "$file" .sql)
+            version="${name%%_*}"
+            if [[ -n "$(run_sql -At -c "select 1 from supabase_migrations.schema_migrations where version = '$version'")" ]]; then
+              echo "- Skipped \`$name\`: version $version is already recorded." >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            record="insert into supabase_migrations.schema_migrations (version, name) values ('$version', '${name#*_}')"
+            # One transaction, so a failing file changes nothing. A file that
+            # manages its own transaction is run as written.
+            if grep -qiE '^[[:space:]]*(begin|commit)([[:space:]]+(work|transaction))?[[:space:]]*;' "$file"; then
+              run_sql -f "$file" && run_sql -c "$record"
+            else
+              run_sql -1 -f "$file" -c "$record"
+            fi || { echo "::error::$name failed, so later migrations and functions were not deployed. See the lines above."; exit 1; }
+            echo "- Ran migration \`$name\`." >> "$GITHUB_STEP_SUMMARY"
+          done < <(sort "$RUNNER_TEMP/migrations.txt")
+
+      - name: Deploy changed functions
+        if: steps.changes.outputs.functions != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          FUNCTIONS: ${{ steps.changes.outputs.functions }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SUPABASE_ACCESS_TOKEN" ]]; then
+            echo "::error::Add the repository secret SUPABASE_ACCESS_TOKEN, then choose Re-run failed jobs."
+            exit 1
+          fi
+          # Deploying turns JWT checks on by default. Keep them off where the live
+          # function has them off, or public features such as the AI assistant break.
+          live=$(curl --fail --silent --show-error --max-time 60 \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF/functions")
+          read -ra functions <<< "$FUNCTIONS"
+          for name in "${functions[@]}"; do
+            flags=()
+            if [[ "$(jq -r --arg n "$name" '.[] | select(.slug == $n) | .verify_jwt' <<< "$live")" == "false" ]]; then
+              flags+=(--no-verify-jwt)
+            fi
+            npx --yes supabase@3.7.0 functions deploy "$name" --remote="$PROJECT_REF" --use-api --yes "${flags[@]}"
+            echo "- Deployed function \`$name\`." >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  vercel-ci:
+    name: Switch on Vercel CI
+    if: github.event_name == 'workflow_dispatch' && inputs.enable_vercel_ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Enable Vercel CI
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM: ${{ inputs.vercel_team }}
+          VERCEL_TELEMETRY_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          if [[ -z "$VERCEL_TOKEN" ]]; then
+            echo "::error::Add the repository secret VERCEL_TOKEN, then run this again."
+            exit 1
+          fi
+          scope=()
+          if [[ -n "$VERCEL_TEAM" ]]; then scope=(--scope "$VERCEL_TEAM"); fi
+          npx --yes vercel@69.7.0 ci enable --remote origin --non-interactive "${scope[@]}"
+          echo "Vercel CI is on. It runs from the next push." >> "$GITHUB_STEP_SUMMARY"
