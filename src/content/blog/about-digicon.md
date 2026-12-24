@@ -74,7 +74,7 @@ Because ultimately, networking is not about how many people you meet. It is abou
 
 Create. Share. Connect. Remember. Follow Up. Grow.
 
-Discover DigiCon and start transforming the way you connect: [digicon.asilvainnovations.com](https://digicon.asilvainnovations.com) or [create your DigiCon](/signup).
+Discover DigiCon and start transforming the way you connect: [www.digicon.online](https://www.digicon.online) or [create your DigiCon](/signup).
 
 ## Frequently Asked Questions (FAQs)
 

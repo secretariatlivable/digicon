@@ -30,7 +30,7 @@ function compact(fields: ScannedFields): ScannedFields {
 
 /** The hosts whose `/c/:slug` links are DigiCon cards: this app, the configured canonical URL, the live site. */
 export function digiconHosts(): string[] {
-  const hosts = new Set<string>(["digicon.asilvainnovations.com"]);
+  const hosts = new Set<string>(["www.digicon.online", "digicon.online", "digicon.asilvainnovations.com"]);
   if (typeof window !== "undefined" && window.location?.hostname) hosts.add(window.location.hostname);
   const canonical = (import.meta.env?.VITE_PUBLIC_APP_URL ?? "").trim();
   if (canonical) {

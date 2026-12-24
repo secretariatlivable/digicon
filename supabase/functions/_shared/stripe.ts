@@ -15,7 +15,7 @@
  * never answers with an empty Access-Control-Allow-Origin and wallet passes
  * never link to a domain DigiCon does not own.
  */
-export const DEFAULT_APP_ORIGIN = "https://digicon.asilvainnovations.com";
+export const DEFAULT_APP_ORIGIN = "https://www.digicon.online";
 
 /** Largest JSON body a browser-facing function reads (they all take a few ids). */
 export const MAX_BROWSER_BODY_BYTES = 16 * 1024;

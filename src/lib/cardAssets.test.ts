@@ -9,8 +9,8 @@ afterEach(() => {
 
 describe("publicCardUrl", () => {
   it("prefers the canonical VITE_PUBLIC_APP_URL", () => {
-    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://digicon.asilvainnovations.com/");
-    expect(publicCardUrl("ana-reyes")).toBe("https://digicon.asilvainnovations.com/c/ana-reyes");
+    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://www.digicon.online/");
+    expect(publicCardUrl("ana-reyes")).toBe("https://www.digicon.online/c/ana-reyes");
   });
 
   it("falls back to the current deploy", () => {
@@ -23,7 +23,7 @@ describe("publicCardUrl", () => {
 
 describe("qrCodeDataUrl", () => {
   it("returns an image data URL", () => {
-    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://digicon.asilvainnovations.com");
+    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://www.digicon.online");
     expect(qrCodeDataUrl("ana-reyes")).toMatch(/^data:image\/gif;base64,/);
   });
 });

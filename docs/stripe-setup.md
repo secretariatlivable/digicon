@@ -37,7 +37,7 @@ Copy the endpoint's signing secret (`whsec_…`).
 supabase secrets set \
   STRIPE_API_KEY=sk_test_... \
   STRIPE_WEBHOOK_SECRET=whsec_... \
-  APP_ALLOWED_ORIGINS=https://digicon.asilvainnovations.com,http://localhost:3000
+  APP_ALLOWED_ORIGINS=https://www.digicon.online,http://localhost:3000
 ```
 
 `APP_ALLOWED_ORIGINS` lists every origin the SPA is served from (add the GitHub Pages

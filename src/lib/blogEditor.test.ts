@@ -16,7 +16,7 @@ const canon = (md: string) => normalizeMarkdown(md).replace(/\n{2,}/g, "\n").rep
 describe("visual editor ↔ Markdown", () => {
   it("round-trips every construct the public renderer supports, including images", () => {
     const md = [
-      "Intro **bold**, *italic* and a [link](https://digicon.asilvainnovations.com).",
+      "Intro **bold**, *italic* and a [link](https://www.digicon.online).",
       "## Section", "### Sub-section",
       "- one\n- two", "1. first\n2. second", "> A quote",
       "| A | B |\n| --- | --- |\n| c | d |",
