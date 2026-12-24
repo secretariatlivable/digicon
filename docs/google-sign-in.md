@@ -12,12 +12,13 @@ The code needs no change to switch it on. Google itself is enabled in two consol
 ## 1. Google Cloud Console
 
 1. APIs & Services → OAuth consent screen: app name **DigiCon**, support email,
-   authorised domain `asilvainnovations.com` (and `supabase.co`). Scopes: `openid`,
+   authorised domain `digicon.online` (and `supabase.co`). Scopes: `openid`,
    `email`, `profile` only.
 2. APIs & Services → Credentials → Create credentials → OAuth client ID →
    **Web application**.
    - Authorised JavaScript origins:
-     - `https://digicon.asilvainnovations.com`
+     - `https://www.digicon.online`
+     - `https://digicon.online`
      - `http://localhost:3000`
    - Authorised redirect URI (exactly this; it is Supabase's callback, not the app's):
      - `https://pqjdhquhkuetyomgleul.supabase.co/auth/v1/callback`
@@ -28,9 +29,10 @@ The code needs no change to switch it on. Google itself is enabled in two consol
 1. [Authentication → Sign In / Providers → Google](https://supabase.com/dashboard/project/pqjdhquhkuetyomgleul/auth/providers?provider=Google):
    turn it on, paste the Client ID and Client secret, save. Leave "Skip nonce check" off.
 2. Authentication → URL Configuration:
-   - Site URL: `https://digicon.asilvainnovations.com`
+   - Site URL: `https://www.digicon.online`
    - Redirect URLs (the app sends users back to `/login`):
-     - `https://digicon.asilvainnovations.com/**`
+     - `https://www.digicon.online/**`
+     - `https://digicon.online/**`
      - `http://localhost:3000/**`
      - any preview or GitHub Pages origin you use, e.g. `https://secretariatlivable.github.io/digicon/**`
 

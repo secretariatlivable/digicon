@@ -32,7 +32,7 @@ sign-in that fails with "Email not confirmed". Case 1 needs the steps below.
 3. **Authentication → URL Configuration**:
    - Site URL: the production SPA origin.
    - Redirect URLs: every origin the SPA is served from, with `/**`, for
-     example `https://digicon.asilvainnovations.com/**` and
+     example `https://www.digicon.online/**` and
      `http://localhost:5173/**`. The app sends `<origin>/login` as the
      redirect. If that address is not allowed, the link opens the Site URL.
 4. **Authentication → Logs**: send a test sign-up to an outside address and

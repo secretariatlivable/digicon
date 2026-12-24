@@ -318,7 +318,7 @@ Because the most successful networkers are not necessarily those who meet the mo
 
 **DigiCon — More Than a Digital Business Card. Your Connections. Your Relationships. Your Growth.**
 
-Discover DigiCon: [https://digicon.asilvainnovations.com](https://digicon.asilvainnovations.com)
+Discover DigiCon: [https://www.digicon.online](https://www.digicon.online)
 
 ---
 

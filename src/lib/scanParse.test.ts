@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { classifyQr, findDuplicate, mergeScanned, parseMecard, parseVcard, phoneKey } from "@/lib/scanParse";
 
-const HOSTS = ["digicon.asilvainnovations.com", "localhost"];
+const HOSTS = ["www.digicon.online", "localhost"];
 
 describe("classifyQr", () => {
   it("recognises a DigiCon card link, with or without a base path", () => {
-    expect(classifyQr("https://digicon.asilvainnovations.com/c/maria-santos", HOSTS)).toEqual({
+    expect(classifyQr("https://www.digicon.online/c/maria-santos", HOSTS)).toEqual({
       kind: "digicon",
       slug: "maria-santos",
     });

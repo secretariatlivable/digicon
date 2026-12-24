@@ -430,7 +430,7 @@ The frontend variables are listed in `.env.example` (copy it to `.env`).
 | `VITE_SUPABASE_URL` | Yes | Supabase project URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | One of these | Supabase publishable key (`sb_publishable_…`), preferred |
 | `VITE_SUPABASE_ANON_KEY` | One of these | Legacy Supabase anon key, used when no publishable key is set |
-| `VITE_PUBLIC_APP_URL` | No | Canonical origin (+ base path) encoded in QR codes and wallet passes, e.g. `https://digicon.asilvainnovations.com` |
+| `VITE_PUBLIC_APP_URL` | No | Canonical origin (+ base path) encoded in QR codes and wallet passes, e.g. `https://www.digicon.online` |
 | `VITE_STRIPE_TEST_MODE` | No | `true` shows the Stripe test-card hint on checkout outside `npm run dev` |
 | `VITE_STRIPE_PUBLISHABLE_KEY` | No | Read only by the deprecated `StripeCheckoutButton` (see Open items) |
 
@@ -439,7 +439,7 @@ The frontend variables are listed in `.env.example` (copy it to `.env`).
 | Secret | Used by | Purpose |
 |---|---|---|
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | all | Provided automatically on hosted projects |
-| `APP_ALLOWED_ORIGINS` | Stripe functions (and CORS) | Comma-separated SPA origins, e.g. `https://digicon.asilvainnovations.com,http://localhost:3000` |
+| `APP_ALLOWED_ORIGINS` | Stripe functions (and CORS) | Comma-separated SPA origins, e.g. `https://www.digicon.online,http://localhost:3000` |
 | `STRIPE_API_KEY` | `stripe-checkout`, `stripe-payment-status` | Stripe secret key (`sk_live_…` / `sk_test_…`) |
 | `STRIPE_WEBHOOK_SECRET` | `stripe-webhook` | Signing secret of the Stripe webhook endpoint (`whsec_…`) |
 | `WALLET_ALLOWED_ORIGINS`, Apple/Google wallet keys | wallet functions | See the header comment of each function |

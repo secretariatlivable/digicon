@@ -38,7 +38,7 @@ To give one partner app data access later, add a permissive policy naming its
 2. **Register each client:** name, redirect URIs, and whether it is public (PKCE) or
    confidential. Give the app its `client_id` (and secret, if confidential).
 3. **Authentication → URL Configuration:** the Site URL must be the production app
-   (`https://digicon.asilvainnovations.com`), so the consent route resolves there.
+   (`https://www.digicon.online`), so the consent route resolves there.
 
 ## The flow
 
