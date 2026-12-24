@@ -1,0 +1,388 @@
+diff --git a/.env.example b/.env.example
+index 6f1d0cd..94ed6b9 100644
+--- a/.env.example
++++ b/.env.example
+@@ -12,7 +12,7 @@ VITE_SUPABASE_ANON_KEY=your-public-anon-key
+ 
+ # Optional
+ # Public SPA origin (plus base path) used in share links and wallet passes.
+-# Leave empty to use the built-in default. Example: https://digicon.asilvainnovations.com
++# Leave empty to use the built-in default. Example: https://www.digicon.online
+ VITE_PUBLIC_APP_URL=
+ VITE_STRIPE_PUBLISHABLE_KEY=
+ VITE_STRIPE_TEST_MODE=false
+diff --git a/.github/workflows/deploy-supabase.yml b/.github/workflows/deploy-supabase.yml
+index 3125b91..45d5e3c 100644
+--- a/.github/workflows/deploy-supabase.yml
++++ b/.github/workflows/deploy-supabase.yml
+@@ -31,7 +31,7 @@ permissions:
+ 
+ env:
+   PROJECT_REF: pqjdhquhkuetyomgleul
+-  APP_ALLOWED_ORIGINS: https://digicon.asilvainnovations.com
++  APP_ALLOWED_ORIGINS: https://www.digicon.online
+   SUPABASE_CLI_VERSION: 3.7.0
+ 
+ jobs:
+diff --git a/README.md b/README.md
+index 3595582..5e7dab6 100644
+--- a/README.md
++++ b/README.md
+@@ -430,7 +430,7 @@ The frontend variables are listed in `.env.example` (copy it to `.env`).
+ | `VITE_SUPABASE_URL` | Yes | Supabase project URL |
+ | `VITE_SUPABASE_PUBLISHABLE_KEY` | One of these | Supabase publishable key (`sb_publishable_…`), preferred |
+ | `VITE_SUPABASE_ANON_KEY` | One of these | Legacy Supabase anon key, used when no publishable key is set |
+-| `VITE_PUBLIC_APP_URL` | No | Canonical origin (+ base path) encoded in QR codes and wallet passes, e.g. `https://digicon.asilvainnovations.com` |
++| `VITE_PUBLIC_APP_URL` | No | Canonical origin (+ base path) encoded in QR codes and wallet passes, e.g. `https://www.digicon.online` |
+ | `VITE_STRIPE_TEST_MODE` | No | `true` shows the Stripe test-card hint on checkout outside `npm run dev` |
+ | `VITE_STRIPE_PUBLISHABLE_KEY` | No | Read only by the deprecated `StripeCheckoutButton` (see Open items) |
+ 
+@@ -439,7 +439,7 @@ The frontend variables are listed in `.env.example` (copy it to `.env`).
+ | Secret | Used by | Purpose |
+ |---|---|---|
+ | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | all | Provided automatically on hosted projects |
+-| `APP_ALLOWED_ORIGINS` | Stripe functions (and CORS) | Comma-separated SPA origins, e.g. `https://digicon.asilvainnovations.com,http://localhost:3000` |
++| `APP_ALLOWED_ORIGINS` | Stripe functions (and CORS) | Comma-separated SPA origins, e.g. `https://www.digicon.online,http://localhost:3000` |
+ | `STRIPE_API_KEY` | `stripe-checkout`, `stripe-payment-status` | Stripe secret key (`sk_live_…` / `sk_test_…`) |
+ | `STRIPE_WEBHOOK_SECRET` | `stripe-webhook` | Signing secret of the Stripe webhook endpoint (`whsec_…`) |
+ | `WALLET_ALLOWED_ORIGINS`, Apple/Google wallet keys | wallet functions | See the header comment of each function |
+diff --git a/docs/auth-email.md b/docs/auth-email.md
+index bafe8e0..8a0925d 100644
+--- a/docs/auth-email.md
++++ b/docs/auth-email.md
+@@ -32,7 +32,7 @@ sign-in that fails with "Email not confirmed". Case 1 needs the steps below.
+ 3. **Authentication → URL Configuration**:
+    - Site URL: the production SPA origin.
+    - Redirect URLs: every origin the SPA is served from, with `/**`, for
+-     example `https://digicon.asilvainnovations.com/**` and
++     example `https://www.digicon.online/**` and
+      `http://localhost:5173/**`. The app sends `<origin>/login` as the
+      redirect. If that address is not allowed, the link opens the Site URL.
+ 4. **Authentication → Logs**: send a test sign-up to an outside address and
+diff --git a/docs/deploy-supabase.md b/docs/deploy-supabase.md
+index 765bf9a..4703a28 100644
+--- a/docs/deploy-supabase.md
++++ b/docs/deploy-supabase.md
+@@ -77,4 +77,4 @@ Two runs never overlap, and a running deploy is never cancelled mid-migration.
+ Auth settings are configured in the dashboard, not here (`supabase/config.toml`
+ only drives local development). Under **Authentication → URL Configuration**,
+ the redirect URLs should be only the live site
+-(`https://digicon.asilvainnovations.com/**`), the GitHub Pages mirror and localhost.
++(`https://www.digicon.online/**`), the GitHub Pages mirror and localhost.
+diff --git a/docs/google-sign-in.md b/docs/google-sign-in.md
+index 2833e01..acb9d18 100644
+--- a/docs/google-sign-in.md
++++ b/docs/google-sign-in.md
+@@ -12,12 +12,13 @@ The code needs no change to switch it on. Google itself is enabled in two consol
+ ## 1. Google Cloud Console
+ 
+ 1. APIs & Services → OAuth consent screen: app name **DigiCon**, support email,
+-   authorised domain `asilvainnovations.com` (and `supabase.co`). Scopes: `openid`,
++   authorised domain `digicon.online` (and `supabase.co`). Scopes: `openid`,
+    `email`, `profile` only.
+ 2. APIs & Services → Credentials → Create credentials → OAuth client ID →
+    **Web application**.
+    - Authorised JavaScript origins:
+-     - `https://digicon.asilvainnovations.com`
++     - `https://www.digicon.online`
++     - `https://digicon.online`
+      - `http://localhost:3000`
+    - Authorised redirect URI (exactly this; it is Supabase's callback, not the app's):
+      - `https://pqjdhquhkuetyomgleul.supabase.co/auth/v1/callback`
+@@ -28,9 +29,10 @@ The code needs no change to switch it on. Google itself is enabled in two consol
+ 1. [Authentication → Sign In / Providers → Google](https://supabase.com/dashboard/project/pqjdhquhkuetyomgleul/auth/providers?provider=Google):
+    turn it on, paste the Client ID and Client secret, save. Leave "Skip nonce check" off.
+ 2. Authentication → URL Configuration:
+-   - Site URL: `https://digicon.asilvainnovations.com`
++   - Site URL: `https://www.digicon.online`
+    - Redirect URLs (the app sends users back to `/login`):
+-     - `https://digicon.asilvainnovations.com/**`
++     - `https://www.digicon.online/**`
++     - `https://digicon.online/**`
+      - `http://localhost:3000/**`
+      - any preview or GitHub Pages origin you use, e.g. `https://secretariatlivable.github.io/digicon/**`
+ 
+diff --git a/docs/oauth-provider.md b/docs/oauth-provider.md
+index c955b88..fd3273a 100644
+--- a/docs/oauth-provider.md
++++ b/docs/oauth-provider.md
+@@ -38,7 +38,7 @@ To give one partner app data access later, add a permissive policy naming its
+ 2. **Register each client:** name, redirect URIs, and whether it is public (PKCE) or
+    confidential. Give the app its `client_id` (and secret, if confidential).
+ 3. **Authentication → URL Configuration:** the Site URL must be the production app
+-   (`https://digicon.asilvainnovations.com`), so the consent route resolves there.
++   (`https://www.digicon.online`), so the consent route resolves there.
+ 
+ ## The flow
+ 
+diff --git a/docs/stripe-setup.md b/docs/stripe-setup.md
+index 6337e91..95c9dc7 100644
+--- a/docs/stripe-setup.md
++++ b/docs/stripe-setup.md
+@@ -37,7 +37,7 @@ Copy the endpoint's signing secret (`whsec_…`).
+ supabase secrets set \
+   STRIPE_API_KEY=sk_test_... \
+   STRIPE_WEBHOOK_SECRET=whsec_... \
+-  APP_ALLOWED_ORIGINS=https://digicon.asilvainnovations.com,http://localhost:3000
++  APP_ALLOWED_ORIGINS=https://www.digicon.online,http://localhost:3000
+ ```
+ 
+ `APP_ALLOWED_ORIGINS` lists every origin the SPA is served from (add the GitHub Pages
+diff --git a/index.html b/index.html
+index 135b6d9..76fbc0b 100644
+--- a/index.html
++++ b/index.html
+@@ -8,7 +8,7 @@
+       name="description"
+       content="DigiCon turns your digital business card into a relationship workspace. Create your professional identity, share instantly, capture connections, remember context, follow up, and grow your network."
+     />
+-    <link rel="canonical" href="https://digicon.asilvainnovations.com/" />
++    <link rel="canonical" href="https://www.digicon.online/" />
+ 
+     <!-- Official DigiCon icon set -->
+     <link rel="icon" type="image/webp" href="/favicon.webp" />
+@@ -54,7 +54,7 @@
+       property="og:description"
+       content="Create your professional identity, share it instantly by QR, link or NFC, capture the people you meet, remember what you discussed, follow up on time, and grow your network."
+     />
+-    <meta property="og:image" content="https://digicon.asilvainnovations.com/media/og-image.jpg" />
++    <meta property="og:image" content="https://www.digicon.online/media/og-image.jpg" />
+     <meta property="og:image:type" content="image/jpeg" />
+     <meta property="og:image:width" content="1200" />
+     <meta property="og:image:height" content="630" />
+@@ -62,14 +62,14 @@
+       property="og:image:alt"
+       content="DigiCon digital business card and relationship workspace helping professionals connect, manage contacts and follow up"
+     />
+-    <meta property="og:url" content="https://digicon.asilvainnovations.com/" />
++    <meta property="og:url" content="https://www.digicon.online/" />
+     <meta name="twitter:card" content="summary_large_image" />
+     <meta name="twitter:title" content="DigiCon — Your professional identity. Your connections. Your network." />
+     <meta
+       name="twitter:description"
+       content="DigiCon turns an introduction into a relationship you can manage: capture, remember, follow up and grow."
+     />
+-    <meta name="twitter:image" content="https://digicon.asilvainnovations.com/media/og-image.jpg" />
++    <meta name="twitter:image" content="https://www.digicon.online/media/og-image.jpg" />
+     <meta name="twitter:image:alt" content="DigiCon — more than a digital business card" />
+   </head>
+   <body>
+diff --git a/src/components/layout/SiteFooter.tsx b/src/components/layout/SiteFooter.tsx
+index bca3054..324d2e9 100644
+--- a/src/components/layout/SiteFooter.tsx
++++ b/src/components/layout/SiteFooter.tsx
+@@ -160,7 +160,7 @@ export function SiteFooter() {
+                 <Mail className="h-4 w-4" aria-hidden="true" />
+               </a>
+               <a
+-                href="https://digicon.asilvainnovations.com"
++                href="https://www.digicon.online"
+                 aria-label="DigiCon website"
+                 className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-white/55 transition-colors hover:border-digicon-info/40 hover:text-white"
+               >
+diff --git a/src/content/blog/about-digicon.md b/src/content/blog/about-digicon.md
+index 4bcc217..3189537 100644
+--- a/src/content/blog/about-digicon.md
++++ b/src/content/blog/about-digicon.md
+@@ -74,7 +74,7 @@ Because ultimately, networking is not about how many people you meet. It is abou
+ 
+ Create. Share. Connect. Remember. Follow Up. Grow.
+ 
+-Discover DigiCon and start transforming the way you connect: [digicon.asilvainnovations.com](https://digicon.asilvainnovations.com) or [create your DigiCon](/signup).
++Discover DigiCon and start transforming the way you connect: [www.digicon.online](https://www.digicon.online) or [create your DigiCon](/signup).
+ 
+ ## Frequently Asked Questions (FAQs)
+ 
+diff --git a/src/content/blog/five-minute-follow-up-habit.md b/src/content/blog/five-minute-follow-up-habit.md
+index f3d2ec2..93132a9 100644
+--- a/src/content/blog/five-minute-follow-up-habit.md
++++ b/src/content/blog/five-minute-follow-up-habit.md
+@@ -318,7 +318,7 @@ Because the most successful networkers are not necessarily those who meet the mo
+ 
+ **DigiCon — More Than a Digital Business Card. Your Connections. Your Relationships. Your Growth.**
+ 
+-Discover DigiCon: [https://digicon.asilvainnovations.com](https://digicon.asilvainnovations.com)
++Discover DigiCon: [https://www.digicon.online](https://www.digicon.online)
+ 
+ ---
+ 
+diff --git a/src/lib/blogEditor.test.ts b/src/lib/blogEditor.test.ts
+index 36bc3dd..a45cfc7 100644
+--- a/src/lib/blogEditor.test.ts
++++ b/src/lib/blogEditor.test.ts
+@@ -16,7 +16,7 @@ const canon = (md: string) => normalizeMarkdown(md).replace(/\n{2,}/g, "\n").rep
+ describe("visual editor ↔ Markdown", () => {
+   it("round-trips every construct the public renderer supports, including images", () => {
+     const md = [
+-      "Intro **bold**, *italic* and a [link](https://digicon.asilvainnovations.com).",
++      "Intro **bold**, *italic* and a [link](https://www.digicon.online).",
+       "## Section", "### Sub-section",
+       "- one\n- two", "1. first\n2. second", "> A quote",
+       "| A | B |\n| --- | --- |\n| c | d |",
+diff --git a/src/lib/cardAssets.test.ts b/src/lib/cardAssets.test.ts
+index 6a96847..7fbb90f 100644
+--- a/src/lib/cardAssets.test.ts
++++ b/src/lib/cardAssets.test.ts
+@@ -9,8 +9,8 @@ afterEach(() => {
+ 
+ describe("publicCardUrl", () => {
+   it("prefers the canonical VITE_PUBLIC_APP_URL", () => {
+-    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://digicon.asilvainnovations.com/");
+-    expect(publicCardUrl("ana-reyes")).toBe("https://digicon.asilvainnovations.com/c/ana-reyes");
++    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://www.digicon.online/");
++    expect(publicCardUrl("ana-reyes")).toBe("https://www.digicon.online/c/ana-reyes");
+   });
+ 
+   it("falls back to the current deploy", () => {
+@@ -23,7 +23,7 @@ describe("publicCardUrl", () => {
+ 
+ describe("qrCodeDataUrl", () => {
+   it("returns an image data URL", () => {
+-    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://digicon.asilvainnovations.com");
++    vi.stubEnv("VITE_PUBLIC_APP_URL", "https://www.digicon.online");
+     expect(qrCodeDataUrl("ana-reyes")).toMatch(/^data:image\/gif;base64,/);
+   });
+ });
+diff --git a/src/lib/scanParse.test.ts b/src/lib/scanParse.test.ts
+index 731ea01..0d54d84 100644
+--- a/src/lib/scanParse.test.ts
++++ b/src/lib/scanParse.test.ts
+@@ -1,11 +1,11 @@
+ import { describe, expect, it } from "vitest";
+ import { classifyQr, findDuplicate, mergeScanned, parseMecard, parseVcard, phoneKey } from "@/lib/scanParse";
+ 
+-const HOSTS = ["digicon.asilvainnovations.com", "localhost"];
++const HOSTS = ["www.digicon.online", "localhost"];
+ 
+ describe("classifyQr", () => {
+   it("recognises a DigiCon card link, with or without a base path", () => {
+-    expect(classifyQr("https://digicon.asilvainnovations.com/c/maria-santos", HOSTS)).toEqual({
++    expect(classifyQr("https://www.digicon.online/c/maria-santos", HOSTS)).toEqual({
+       kind: "digicon",
+       slug: "maria-santos",
+     });
+diff --git a/src/lib/scanParse.ts b/src/lib/scanParse.ts
+index b37e0bf..f9694bc 100644
+--- a/src/lib/scanParse.ts
++++ b/src/lib/scanParse.ts
+@@ -30,7 +30,7 @@ function compact(fields: ScannedFields): ScannedFields {
+ 
+ /** The hosts whose `/c/:slug` links are DigiCon cards: this app, the configured canonical URL, the live site. */
+ export function digiconHosts(): string[] {
+-  const hosts = new Set<string>(["digicon.asilvainnovations.com"]);
++  const hosts = new Set<string>(["www.digicon.online", "digicon.online", "digicon.asilvainnovations.com"]);
+   if (typeof window !== "undefined" && window.location?.hostname) hosts.add(window.location.hostname);
+   const canonical = (import.meta.env?.VITE_PUBLIC_APP_URL ?? "").trim();
+   if (canonical) {
+diff --git a/src/lib/stripeShared.test.ts b/src/lib/stripeShared.test.ts
+index b7c38b0..ba27cba 100644
+--- a/src/lib/stripeShared.test.ts
++++ b/src/lib/stripeShared.test.ts
+@@ -18,27 +18,27 @@ import {
+   verifyStripeSignature,
+ } from "../../supabase/functions/_shared/stripe";
+ 
+-const ALLOWED = parseOrigins("https://digicon.asilvainnovations.com, https://user.github.io/ ,*");
++const ALLOWED = parseOrigins("https://www.digicon.online, https://user.github.io/ ,*");
+ 
+ describe("parseOrigins", () => {
+   it("normalises and drops wildcards", () => {
+-    expect(ALLOWED).toEqual(["https://digicon.asilvainnovations.com", "https://user.github.io"]);
++    expect(ALLOWED).toEqual(["https://www.digicon.online", "https://user.github.io"]);
+   });
+ });
+ 
+ describe("returnBase", () => {
+   it("accepts an allowed origin and keeps the deploy base path", () => {
+-    expect(returnBase("https://digicon.asilvainnovations.com/", ALLOWED)).toBe("https://digicon.asilvainnovations.com");
++    expect(returnBase("https://www.digicon.online/", ALLOWED)).toBe("https://www.digicon.online");
+     expect(returnBase("https://user.github.io/digicon/", ALLOWED)).toBe("https://user.github.io/digicon");
+   });
+ 
+   it.each([
+     "https://evil.example.com/",
+-    "https://digicon.asilvainnovations.com.evil.com/",
++    "https://www.digicon.online.evil.com/",
+     "javascript:alert(1)",
+-    "https://user@digicon.asilvainnovations.com/",
+-    "https://digicon.asilvainnovations.com/?next=evil",
+-    "https://digicon.asilvainnovations.com/#x",
++    "https://user@www.digicon.online/",
++    "https://www.digicon.online/?next=evil",
++    "https://www.digicon.online/#x",
+     "https://user.github.io/digicon/../evil",
+     "not a url",
+   ])("rejects %s", (url) => {
+@@ -99,7 +99,7 @@ describe("oauthClientId", () => {
+ 
+ describe("app origin defaults", () => {
+   it("is the live site, never the unowned digicon.cards", () => {
+-    expect(DEFAULT_APP_ORIGIN).toBe("https://digicon.asilvainnovations.com");
++    expect(DEFAULT_APP_ORIGIN).toBe("https://www.digicon.online");
+   });
+ 
+   it("resolveAllowedOrigins takes the first setting with an origin, else the live site", () => {
+@@ -130,8 +130,8 @@ describe("publicCardUrl", () => {
+   const id = "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b";
+ 
+   it("links by slug, which is what /c/:slug resolves", () => {
+-    expect(publicCardUrl("https://digicon.asilvainnovations.com/", { id, slug: "maria-santos" })).toBe(
+-      "https://digicon.asilvainnovations.com/c/maria-santos");
++    expect(publicCardUrl("https://www.digicon.online/", { id, slug: "maria-santos" })).toBe(
++      "https://www.digicon.online/c/maria-santos");
+   });
+ 
+   it("encodes the slug and falls back to the id only without one", () => {
+diff --git a/supabase/config.toml b/supabase/config.toml
+index b58fc6d..e63bb90 100644
+--- a/supabase/config.toml
++++ b/supabase/config.toml
+@@ -31,7 +31,8 @@ site_url = "http://localhost:5173"
+ additional_redirect_urls = [
+   "http://localhost:5173/**",
+   "http://localhost:3000/**",
+-  "https://digicon.asilvainnovations.com/**",
++  "https://www.digicon.online/**",
++  "https://digicon.online/**",
+   "https://secretariatlivable.github.io/digicon/**",
+ ]
+ jwt_expiry = 3600
+diff --git a/supabase/functions/_shared/stripe.ts b/supabase/functions/_shared/stripe.ts
+index 2b508d2..c2d03d4 100644
+--- a/supabase/functions/_shared/stripe.ts
++++ b/supabase/functions/_shared/stripe.ts
+@@ -15,7 +15,7 @@
+  * never answers with an empty Access-Control-Allow-Origin and wallet passes
+  * never link to a domain DigiCon does not own.
+  */
+-export const DEFAULT_APP_ORIGIN = "https://digicon.asilvainnovations.com";
++export const DEFAULT_APP_ORIGIN = "https://www.digicon.online";
+ 
+ /** Largest JSON body a browser-facing function reads (they all take a few ids). */
+ export const MAX_BROWSER_BODY_BYTES = 16 * 1024;
+diff --git a/supabase/functions/_shared/supabaseClients.ts b/supabase/functions/_shared/supabaseClients.ts
+index a644b2c..3f6133c 100644
+--- a/supabase/functions/_shared/supabaseClients.ts
++++ b/supabase/functions/_shared/supabaseClients.ts
+@@ -5,7 +5,7 @@
+  * automatically on hosted projects):
+  *   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+  *   APP_ALLOWED_ORIGINS   comma-separated SPA origins, e.g.
+- *                         https://digicon.asilvainnovations.com,http://localhost:3000
++ *                         https://www.digicon.online,http://localhost:3000
+  *                         (WALLET_ALLOWED_ORIGINS is still read as a legacy
+  *                         fallback; with neither set, only the live site is allowed)
+  * Optional:
+diff --git a/tools/gen_brand.py b/tools/gen_brand.py
+index 33f6fb6..7fab4a0 100644
+--- a/tools/gen_brand.py
++++ b/tools/gen_brand.py
+@@ -182,7 +182,7 @@ def og_image():
+     d2.text((80, 416), "Turn introductions into relationships.",
+             font=font("Light", 34), fill=(168, 200, 246, 255))
+     d2.line([80, 240, 158, 240], fill=(0x5A, 0xC8, 0xFA, 255), width=5)
+-    d2.text((80, 500), "digicon.asilvainnovations.com", font=font("Medium", 26), fill=(255, 255, 255, 180))
++    d2.text((80, 500), "www.digicon.online", font=font("Medium", 26), fill=(255, 255, 255, 180))
+     im.convert("RGB").save(os.path.join(MEDIA, "og-image.jpg"), quality=88, optimize=True)
+     print("  ✓ media/og-image.jpg")
+ 
